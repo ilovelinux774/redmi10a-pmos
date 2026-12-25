@@ -44,14 +44,31 @@ jobs:
 
       - name: Install LLVM 23.1.7
         run: |
+          set -x
           curl -fL --retry 3 --retry-delay 5 -o /tmp/llvm.tar.xz \
             https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/LLVM-23.1.7-Linux-X64.tar.xz
+          ls -l /tmp/llvm.tar.xz
+          df -h /
           mkdir -p /opt/llvm
-          tar -xJf /tmp/llvm.tar.xz -C /opt/llvm --strip-components=1
+          tar -xJf /tmp/llvm.tar.xz -C /opt/llvm
           rm -f /tmp/llvm.tar.xz
-          echo "/opt/llvm/bin" >> "$GITHUB_PATH"
+          ls -la /opt/llvm | head -20
+
+          CLANG_DIR=""
+          for d in $(find /opt/llvm -maxdepth 3 -type d -name bin); do
+            if [ -x "$d/clang" ]; then CLANG_DIR="$d"; break; fi
+          done
+          if [ -z "$CLANG_DIR" ]; then
+            echo "ERROR: could not locate clang under /opt/llvm" >&2
+            find /opt/llvm -maxdepth 4 -name 'clang*' | head -20
+            exit 1
+          fi
+          echo "clang dir: $CLANG_DIR"
+          echo "$CLANG_DIR" >> "$GITHUB_PATH"
+          export PATH="$CLANG_DIR:$PATH"
+
           clang --version
-          ld.lld --version
+          ld.lld --version || true
           df -h /
 
       - name: Build kernel and DTB
@@ -88,7 +105,6 @@ jobs:
             out/boot-debug.img
             out/dtbo.img
             out/uniLoader.gz
-            out/uniLoader
             out/initramfs.cpio.gz
             out/Image.gz
             out/mt6762g-xiaomi-dandelion.dtb
