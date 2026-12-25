@@ -104,7 +104,9 @@ if $BB ifconfig usb0 >/dev/null 2>&1; then
 	$BB udhcpd -f /etc/udhcpd.conf >/var/log/udhcpd.log 2>&1 &
 	msg "DHCP server started for usb0"
 
-	$BB telnetd -l /bin/login.sh -p 23 -b 10 >/var/log/telnetd.log 2>&1 &
+	# -F keeps it in the foreground so the & below is what backgrounds it
+	# (-b is a bind address in busybox, not a backlog).
+	$BB telnetd -l /bin/login.sh -p 23 -F >/var/log/telnetd.log 2>&1 &
 	msg "telnetd listening on 172.16.42.1:23"
 else
 	msg "skipping DHCP/telnet (no usb0)"
