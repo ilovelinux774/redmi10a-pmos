@@ -93,10 +93,11 @@ Serial: `console=ttyS0,921600n1` (the DTB also enables `tty0`).
 ## The dtbo problem
 
 Attempt #1 failed at the overlay-application stage when a dtbo was flashed.
-That is not a build error: LK applies the **stock** dtbo to the DTB found in the
-boot image, and the overlay does not apply to a mainline DTB.
+That is not a build error: LK applies whatever dtbo is in the `dtbo` partition
+to the DTB found in the boot image, and an overlay written against the stock DTB
+does not apply to a mainline DTB.
 
-Two ways out — pick whichever fits:
+A few ways out — pick whichever fits:
 
 1. **Boot without a dtbo** (what `boot-debug.img` assumes).
 
@@ -113,7 +114,21 @@ Two ways out — pick whichever fits:
    fastboot flash dtbo dtbo.img
    ```
 
-3. **Best compatibility: use the stock DTB.** If you hand the build your stock
+3. **Look at the dtbo you actually have.** `tools/dtbinfo.py` prints the
+   fragments, their targets and the `__fixups__`/`__symbols__` tables, which is
+   what decides whether an overlay can apply to a given base DTB:
+
+   ```sh
+   adb shell su -c "dd if=/dev/block/by-name/dtbo of=/sdcard/dtbo.img"
+   adb pull /sdcard/dtbo.img
+   python3 tools/dtbinfo.py dtbo.img
+   ```
+
+   If the `__fixups__` point at paths that only exist in the stock DTB, the
+   self-contained image will not get past LK's overlay step and you want option
+   4 instead.
+
+4. **Best compatibility: use the stock DTB.** If you hand the build your stock
    `boot.img`, it packs the *stock* ramdisk and DTB into the outer boot image, so
    the stock dtbo applies cleanly. Linux still gets the mainline DTB (uniLoader
    ignores LK's). See the next section.
@@ -206,6 +221,7 @@ tools/make-bootimg.sh         pack the self-contained debug image
 tools/make-bootimg-stock.sh   pack using a stock boot.img's ramdisk + DTB
 tools/flash-bootimg.sh        fastboot helper (flash or `fastboot boot`)
 tools/build-dtbo.sh           build the minimal overlay
+tools/dtbinfo.py              inspect a dtbo.img / DTB: fragments, targets, __fixups__
 dts/minimal-dto.dts           the minimal overlay source
 ```
 
