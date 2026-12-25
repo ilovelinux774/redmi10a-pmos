@@ -82,6 +82,23 @@ cp "$PATCH_SRC/drivers/touchscreen/novatek-nt36525-spi.c" \
 echo "[kernel] configuring ($OUT_DIR)"
 mkdir -p "$OUT_DIR"
 cp "$PATCH_SRC/configs/dandelion-linux.config" "$OUT_DIR/.config"
+
+# The shipped config points at drivers/video/logo/logo_project_larp_clut224.ppm,
+# which is not present in the tree ("No rule to make target"). Substitute a logo
+# that actually ships with the kernel.
+LOGO_FILE="$(sed -n 's/^CONFIG_LOGO_LINUX_CLUT224_FILE="\(.*\)"$/\1/p' "$OUT_DIR/.config")"
+if [ -n "$LOGO_FILE" ] && [ ! -f "$KERNEL_SRC/$LOGO_FILE" ]; then
+	for cand in drivers/video/logo/logo_rabbit_r1_clut224.ppm \
+	            drivers/video/logo/logo_linux_clut224.ppm; do
+		if [ -f "$KERNEL_SRC/$cand" ]; then
+			echo "[kernel] logo '$LOGO_FILE' is missing, using '$cand'"
+			sed -i "s|^CONFIG_LOGO_LINUX_CLUT224_FILE=.*|CONFIG_LOGO_LINUX_CLUT224_FILE=\"$cand\"|" \
+				"$OUT_DIR/.config"
+			break
+		fi
+	done
+fi
+
 make -C "$KERNEL_SRC" O="$OUT_DIR" ARCH=arm64 LLVM=1 -j"$JOBS" olddefconfig
 
 echo "[kernel] building Image + DTB ($JOBS jobs)"
