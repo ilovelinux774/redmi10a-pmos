@@ -252,7 +252,7 @@ def parse_bootimg(path):
         "dtb_magic": f"0x{struct.unpack_from('>I', dtb, 0)[0]:08x}" if len(dtb) >= 4 else None,
         # dt_table is big-endian; a bare FDT starts with 0xd00dfeed little-endian.
         "dtb_is_dt_table": len(dtb) >= 4 and struct.unpack_from(">I", dtb, 0)[0] == DT_TABLE_MAGIC,
-        "dtb_is_fdt": len(dtb) >= 4 and struct.unpack_from("<I", dtb, 0)[0] == 0xD00DFEED,
+        "dtb_is_fdt": len(dtb) >= 4 and struct.unpack_from(">I", dtb, 0)[0] == 0xD00DFEED,
         "kernel_magic": kernel[:8].hex() if kernel else None,
         "ramdisk_magic": ramdisk[:8].hex() if ramdisk else None,
     }
@@ -269,9 +269,10 @@ def _page_align(size, page_size):
 
 def make_dt_table(dtb_data, *, page_size=2048, version=0, entry_id=0, rev=0):
     """Wrap one DTB in a dt_table container (the header-v2 dtb section)."""
-    if len(dtb_data) < 4 or struct.unpack_from("<I", dtb_data, 0)[0] == DT_TABLE_MAGIC:
+    # Both magics are big-endian on the wire: dt_table 0xd7b7ab1e, FDT 0xd00dfeed.
+    if len(dtb_data) < 4 or struct.unpack_from(">I", dtb_data, 0)[0] == DT_TABLE_MAGIC:
         raise ValueError("dtb_data already looks like a dt_table")
-    if struct.unpack_from("<I", dtb_data, 0)[0] != 0xD00DFEED:
+    if len(dtb_data) < 4 or struct.unpack_from(">I", dtb_data, 0)[0] != 0xD00DFEED:
         raise ValueError("dtb_data does not start with the FDT magic 0xd00dfeed")
 
     entry_offset = DT_TABLE_HEADER_SIZE + DT_ENTRY_HEADER_SIZE
