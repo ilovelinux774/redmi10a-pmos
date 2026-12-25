@@ -3,6 +3,10 @@
 Mainline-ish Linux + postmarketOS/Nura debug initramfs for the **Xiaomi Redmi 10A**
 (`dandelion` / `garden`, MediaTek Helio G25 / MT6762G).
 
+**Status: the CI build is green** and publishes the `redmi10a-debug-bootimg`
+artifact (see *What you get* below). Nothing here has been booted on hardware
+yet — the first `fastboot boot` is the experiment.
+
 **This is a debug-only deliverable.** It boots a kernel and drops you on a shell.
 The whole point is to get the device reachable headlessly over USB:
 
