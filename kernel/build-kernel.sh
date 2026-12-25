@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Build the mainline(ish) kernel and DTB for the Redmi 10A (dandelion).
+#
+# Sources:
+#   * kernel tree : haretic/android-kernel-mt6765-rabbitr1 @ 61713405 (v7.3.8)
+#   * patchset/dts : meowchik69/linux-dandelion-mainline (7.3.8)
+#
+# Produces (in $OUT):
+#   Image                              uncompressed kernel
+#   Image.gz                           gzip-compressed kernel
+#   mt6762g-xiaomi-dandelion.dtb       mainline DTB
+#
+# Toolchain: LLVM=1 (clang + ld.lld). Get clang 23.x from the LLVM GitHub
+# releases or from your distro.
+set -euo pipefail
+
+KERNEL_REPO="${KERNEL_REPO:-https://github.com/haretic/android-kernel-mt6765-rabbitr1}"
+KERNEL_COMMIT="${KERNEL_COMMIT:-61713405aa5bfda97fad57d6f1aed003fad2ea2b}"
+KERNEL_TAG="${KERNEL_TAG:-v7.3.8}"
+PATCH_REPO="${PATCH_REPO:-https://github.com/meowchik69/linux-dandelion-mainline}"
+
+WORKDIR="${WORKDIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+OUT="${OUT:-$WORKDIR/out}"
+KERNEL_SRC="${KERNEL_SRC:-$WORKDIR/linux-src}"
+PATCH_SRC="${PATCH_SRC:-$WORKDIR/linux-dandelion-mainline}"
+OUT_DIR="${OUT_DIR:-$OUT/kernel}"
+JOBS="${JOBS:-$(nproc)}"
+
+for tool in clang ld.lld llvm-ar llvm-nm llvm-objcopy make git cp gzip; do
+	command -v "$tool" >/dev/null 2>&1 || {
+		echo "ERROR: required tool '$tool' not found in PATH" >&2
+		exit 1
+	}
+done
+
+mkdir -p "$OUT"
+
+echo "[kernel] fetching patchset/dts from $PATCH_REPO"
+if [ ! -d "$PATCH_SRC/.git" ]; then
+	git clone --depth 1 "$PATCH_REPO" "$PATCH_SRC"
+fi
+
+echo "[kernel] fetching kernel tree $KERNEL_REPO @ $KERNEL_COMMIT"
+if [ ! -d "$KERNEL_SRC/.git" ]; then
+	git init -q "$KERNEL_SRC"
+	git -C "$KERNEL_SRC" remote add origin "$KERNEL_REPO"
+fi
+if ! git -C "$KERNEL_SRC" fetch --depth 1 --no-tags origin "$KERNEL_COMMIT" 2>/dev/null; then
+	echo "[kernel] direct sha fetch failed, trying tag $KERNEL_TAG"
+	if ! git -C "$KERNEL_SRC" fetch --depth 1 --no-tags origin "refs/tags/$KERNEL_TAG" 2>/dev/null; then
+		echo "[kernel] tag fetch failed, falling back to origin/main"
+		git -C "$KERNEL_SRC" fetch --depth 1 --no-tags origin main
+	fi
+fi
+git -C "$KERNEL_SRC" checkout -q --detach FETCH_HEAD
+echo "[kernel] checked out $(git -C "$KERNEL_SRC" rev-parse HEAD)"
+
+echo "[kernel] applying dandelion patchset"
+PATCH="$PATCH_SRC/patches/0001-dandelion-mainline-7.3.8.patch"
+if git -C "$KERNEL_SRC" apply --check "$PATCH" 2>/dev/null; then
+	git -C "$KERNEL_SRC" apply "$PATCH"
+	echo "[kernel] patch applied"
+else
+	echo "[kernel] patch does not apply cleanly (already applied?) - continuing"
+fi
+
+echo "[kernel] copying DTS and out-of-tree drivers"
+cp "$PATCH_SRC/dts/mt6762g-xiaomi-dandelion.dts" \
+   "$KERNEL_SRC/arch/arm64/boot/dts/mediatek/"
+cp "$PATCH_SRC/dts/mt6762g-xiaomi-dandelion-android.dts" \
+   "$KERNEL_SRC/arch/arm64/boot/dts/mediatek/"
+mkdir -p "$KERNEL_SRC/drivers/gpu/drm/panel" "$KERNEL_SRC/drivers/input/touchscreen"
+cp "$PATCH_SRC/drivers/panel/panel-novatek-nt36525b-dijing.c" \
+   "$KERNEL_SRC/drivers/gpu/drm/panel/"
+cp "$PATCH_SRC/drivers/touchscreen/novatek-nt36525-spi.c" \
+   "$KERNEL_SRC/drivers/input/touchscreen/"
+
+echo "[kernel] configuring ($OUT_DIR)"
+mkdir -p "$OUT_DIR"
+cp "$PATCH_SRC/configs/dandelion-linux.config" "$OUT_DIR/.config"
+make -C "$KERNEL_SRC" O="$OUT_DIR" ARCH=arm64 LLVM=1 -j"$JOBS" olddefconfig
+
+echo "[kernel] building Image + DTB ($JOBS jobs)"
+make -C "$KERNEL_SRC" O="$OUT_DIR" ARCH=arm64 LLVM=1 -j"$JOBS" \
+	Image mediatek/mt6762g-xiaomi-dandelion.dtb
+
+cp "$OUT_DIR/arch/arm64/boot/Image" "$OUT/Image"
+cp "$OUT_DIR/arch/arm64/boot/dts/mediatek/mt6762g-xiaomi-dandelion.dtb" \
+   "$OUT/mt6762g-xiaomi-dandelion.dtb"
+gzip -c "$OUT/Image" > "$OUT/Image.gz"
+
+ls -l "$OUT/Image" "$OUT/Image.gz" "$OUT/mt6762g-xiaomi-dandelion.dtb"
+echo "[kernel] done"

@@ -1,0 +1,129 @@
+name: build-debug-bootimg
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      stock_bootimg_url:
+        description: "Optional URL of a stock boot.img (builds the stock-dtb variant)"
+        required: false
+        default: ""
+
+# Building happens here on purpose: the sandbox must not build the image.
+# Public runners are 4-core / ~90 GB free, which is what the kernel build needs.
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show environment
+        run: |
+          nproc
+          free -h
+          df -h / /home
+          uname -a
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/local/share/.cache || true
+          sudo apt-get clean || true
+          df -h /
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cpio python3 git make gcc gcc-aarch64-linux-gnu \
+            flex bison libelf-dev libssl-dev bc kmod \
+            dwarves device-tree-compiler xz-utils zstd gzip \
+            ca-certificates curl
+
+      - name: Install LLVM 23.1.7
+        run: |
+          curl -fL --retry 3 --retry-delay 5 -o /tmp/llvm.tar.xz \
+            https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/LLVM-23.1.7-Linux-X64.tar.xz
+          mkdir -p /opt/llvm
+          tar -xJf /tmp/llvm.tar.xz -C /opt/llvm --strip-components=1
+          rm -f /tmp/llvm.tar.xz
+          echo "/opt/llvm/bin" >> "$GITHUB_PATH"
+          clang --version
+          ld.lld --version
+          df -h /
+
+      - name: Build kernel and DTB
+        run: |
+          export JOBS=4
+          ./kernel/build-kernel.sh
+        timeout-minutes: 90
+
+      - name: Build debug initramfs
+        run: |
+          sudo apt-get install -y --no-install-recommends busybox-static
+          ./tools/build-initramfs.sh
+
+      - name: Build minimal dtbo
+        run: ./tools/build-dtbo.sh
+
+      - name: Build uniLoader
+        run: ./uniloader/build-uniloader.sh
+
+      - name: Pack boot image
+        run: ./tools/make-bootimg.sh
+
+      - name: Verify boot image
+        run: |
+          python3 tools/bootimg.py verify --bootimg out/boot-debug.img
+          python3 tools/bootimg.py unpack --bootimg out/boot-debug.img --outdir out/unpacked --dtb-out out/unpacked/dtb.bin
+          ls -l out/
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: redmi10a-debug-bootimg
+          path: |
+            out/boot-debug.img
+            out/dtbo.img
+            out/uniLoader.gz
+            out/uniLoader
+            out/initramfs.cpio.gz
+            out/Image.gz
+            out/mt6762g-xiaomi-dandelion.dtb
+          if-no-files-found: error
+
+  build-stock:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.stock_bootimg_url != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: redmi10a-debug-bootimg
+          path: out
+
+      - name: Fetch stock boot.img
+        env:
+          STOCK_URL: ${{ github.event.inputs.stock_bootimg_url }}
+        run: |
+          curl -fL --retry 3 -o out/stock-boot.img "$STOCK_URL"
+          ls -l out/stock-boot.img
+          python3 tools/bootimg.py verify --bootimg out/stock-boot.img
+
+      - name: Pack stock-dtb boot image
+        run: ./tools/make-bootimg-stock.sh out/stock-boot.img out/boot-debug-stock.img
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: redmi10a-debug-bootimg-stock
+          path: |
+            out/boot-debug-stock.img
+            out/stock-boot.img
+          if-no-files-found: error

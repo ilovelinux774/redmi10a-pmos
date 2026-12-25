@@ -1,1 +1,249 @@
-# redmi10a-pmos
+# Redmi 10A (dandelion / garden) — debug boot image
+
+Mainline-ish Linux + postmarketOS/Nura debug initramfs for the **Xiaomi Redmi 10A**
+(`dandelion` / `garden`, MediaTek Helio G25 / MT6762G).
+
+**This is a debug-only deliverable.** It boots a kernel and drops you on a shell.
+The whole point is to get the device reachable headlessly over USB:
+
+* serial console on `ttyS0`
+* USB gadget with **RNDIS + NCM**
+* DHCP server on the device (`172.16.42.1/24`)
+* **`telnet 172.16.42.1 23`** — no password, straight to `/bin/sh`
+
+No rootfs switch, no Wi-Fi, no GPU work. Just a prompt.
+
+---
+
+## Why it is not a plain boot image
+
+A normal mainline kernel cannot be flashed straight into `boot` on this phone.
+MediaTek's LK bootloader wants a downstream boot image, and the out-of-tree
+DTS/properties in a mainline kernel do not satisfy it. This is the same wall the
+Nura and blossom ports hit.
+
+The fix used here is **uniLoader chainloading**:
+
+```
+fastboot flash boot boot-debug.img
+        │
+        ▼
+   LK (stock bootloader)
+   ├─ reads the boot image: kernel = uniLoader.gz
+   ├─ reads the stock dtbo partition and applies it to the DTB in the boot image
+   └─ jumps to 0x40080000
+        │
+        ▼
+   uniLoader  (blobs embedded at build time)
+   ├─ ignores the DTB LK handed it, uses its own embedded mainline DTB
+   ├─ copies the embedded Image   -> 0x60000000
+   ├─ copies the embedded ramdisk -> 0x51100000
+   ├─ writes linux,initrd-start / linux,initrd-end into /chosen
+   └─ jumps to the kernel
+        │
+        ▼
+   Linux 7.3.8 (meowchik69 dandelion patchset)
+   └─ unpacks the debug initramfs and runs /init
+```
+
+Because uniLoader discards LK's DTB, the **DTB in the boot image only matters to
+LK** (for the dtbo overlay step). Linux always gets the mainline DTB that is
+embedded in `uniLoader.gz`.
+
+---
+
+## What you get
+
+GitHub Actions builds and publishes a `redmi10a-debug-bootimg` artifact:
+
+| file | what it is |
+| --- | --- |
+| `boot-debug.img` | the debug boot image (self-contained, mainline DTB) |
+| `uniLoader.gz` | the shim, with kernel + DTB + initramfs embedded |
+| `initramfs.cpio.gz` | the debug initramfs |
+| `mt6762g-xiaomi-dandelion.dtb` | the mainline DTB |
+| `Image.gz` | the kernel, gzip-compressed |
+| `dtbo.img` | optional "minimal" overlay, see below |
+
+Run it:
+
+```sh
+# 1. boot it once without touching the device (safest first test)
+fastboot boot boot-debug.img
+
+# 2. if that works, flash it
+fastboot flash boot boot-debug.img
+fastboot reboot
+```
+
+Then, once the device enumerates on your PC:
+
+```sh
+telnet 172.16.42.1 23
+```
+
+Serial: `console=ttyS0,921600n1` (the DTB also enables `tty0`).
+
+---
+
+## The dtbo problem
+
+Attempt #1 failed at the overlay-application stage when a dtbo was flashed.
+That is not a build error: LK applies the **stock** dtbo to the DTB found in the
+boot image, and the overlay does not apply to a mainline DTB.
+
+Two ways out — pick whichever fits:
+
+1. **Boot without a dtbo** (what `boot-debug.img` assumes).
+
+   ```sh
+   fastboot erase dtbo        # or flash the provided overlay
+   fastboot flash boot boot-debug.img
+   ```
+
+2. **Keep a dtbo** by flashing the overlay built from `dts/minimal-dto.dts`.
+   It is base-DTB agnostic and exists only to satisfy LK's "there must be a
+   dtbo and it must apply" check.
+
+   ```sh
+   fastboot flash dtbo dtbo.img
+   ```
+
+3. **Best compatibility: use the stock DTB.** If you hand the build your stock
+   `boot.img`, it packs the *stock* ramdisk and DTB into the outer boot image, so
+   the stock dtbo applies cleanly. Linux still gets the mainline DTB (uniLoader
+   ignores LK's). See the next section.
+
+---
+
+## Getting a stock `boot.img`
+
+The self-contained image above is enough for a debug boot. For the most faithful
+reproduction of the known-good Nura/blossom recipe you want the stock image:
+
+* from a MIUI fastboot ROM for **M2006C3LG** (extract `boot.img` from the ROM), or
+* from the device itself:
+
+  ```sh
+  adb shell su -c "dd if=/dev/block/by-name/boot of=/sdcard/stock-boot.img"
+  adb pull /sdcard/stock-boot.img
+  ```
+
+Then either build locally:
+
+```sh
+./tools/make-bootimg-stock.sh stock-boot.img out/boot-debug-stock.img
+```
+
+or run the Actions workflow **build-debug-bootimg** manually and paste the
+download URL into the `stock_bootimg_url` input — it produces a
+`redmi10a-debug-bootimg-stock` artifact.
+
+---
+
+## Building
+
+Builds run on **GitHub Actions**, not in a sandbox, on purpose.
+
+```sh
+git push                        # the workflow runs on every push
+# or: Actions -> build-debug-bootimg -> Run workflow
+```
+
+The workflow installs `gcc-aarch64-linux-gnu`, `dwarves` (pahole, for BTF) and
+LLVM 23.1.7, then:
+
+1. `kernel/build-kernel.sh` — shallow-fetches
+   [`haretic/android-kernel-mt6765-rabbitr1`](https://github.com/haretic/android-kernel-mt6765-rabbitr1)
+   at `61713405` (v7.3.8), applies
+   [`meowchik69/linux-dandelion-mainline`](https://github.com/meowchik69/linux-dandelion-mainline)
+   (`patches/0001-dandelion-mainline-7.3.8.patch`, DTS, Novatek panel/touch
+   drivers), then builds `Image` + `mt6762g-xiaomi-dandelion.dtb` with `LLVM=1`.
+2. `tools/build-initramfs.sh` — static busybox initramfs with the RNDIS/NCM
+   gadget, DHCP and telnetd.
+3. `tools/build-dtbo.sh` — the minimal overlay.
+4. `uniloader/build-uniloader.sh` — `blossom_defconfig`, blobs in `blob/`,
+   produces `uniLoader.gz`.
+5. `tools/make-bootimg.sh` — packs the header-v2 image.
+
+### Boot image layout
+
+Header v2, 2048-byte pages, offsets matching the blossom/Nura recipes:
+
+| field | value |
+| --- | --- |
+| base | `0x40078000` |
+| kernel addr | `0x40080000` (uniLoader `CONFIG_TEXT_BASE`) |
+| ramdisk addr | `0x51b00000` |
+| tags / dtb addr | `0x47880000` |
+| kernel | `uniLoader.gz` |
+| ramdisk | debug initramfs |
+| dtb | `dt_table(mainline DTB)` |
+| cmdline | `bootopt=64S3,32N2,64N2 buildvariant=user earlycon=mtk8250,0x11002000 console=ttyS0,921600n1 console=tty0 clk_ignore_unused …` |
+
+`tools/bootimg.py` is a from-scratch implementation of the AOSP header-v2 and
+dt_table formats. Its output is byte-identical to `mkbootimg` and `mkdtboimg`
+for the same inputs (checked against
+`LineageOS/android_system_tools_mkbootimg` and the `mkdtboimg.py` shipped in
+`xiaoxindada/SGSI-build-tool`).
+
+---
+
+## Repository layout
+
+```
+.github/workflows/build.yml   CI: kernel -> initramfs -> dtbo -> uniLoader -> boot.img
+kernel/build-kernel.sh        kernel + DTB build (meowchik69 7.3.8 patchset)
+uniloader/build-uniloader.sh  uniLoader build with blossom_defconfig
+tools/bootimg.py              pack / unpack / verify boot images and dt_tables
+tools/build-initramfs.sh      builds initramfs.cpio.gz
+tools/initramfs/              init, login shell, udhcpd config, banner
+tools/make-bootimg.sh         pack the self-contained debug image
+tools/make-bootimg-stock.sh   pack using a stock boot.img's ramdisk + DTB
+tools/flash-bootimg.sh        fastboot helper (flash or `fastboot boot`)
+tools/build-dtbo.sh           build the minimal overlay
+dts/minimal-dto.dts           the minimal overlay source
+```
+
+---
+
+## Troubleshooting
+
+**`fastboot boot` hangs before Linux.**
+Almost certainly the dtbo overlay step in LK. Erase or replace the dtbo
+partition (options 1/2 above), or build the stock-DTB variant.
+
+**No `usb0`, no telnet.**
+Read the serial log. The init script prints whether the gadget bound to a UDC.
+If not, `cat /sys/class/udc/*/name` and
+`echo <name> > /sys/kernel/config/usb_gadget/g1/UDC`.
+
+**Telnet connects but the host has no address.**
+`udhcpd` is on `usb0`; check `ifconfig usb0` and `/var/log/udhcpd.log` on the
+device shell.
+
+**Gadget binds but the host sees an unknown device.**
+`idVendor`/`idProduct` are `0x18d1`/`0xd001`. RNDIS is the first function, so a
+Windows host should bind its RNDIS driver; a Linux host will use `rndis_host`
+or `cdc_ncm`.
+
+**Kernel panics after `free_initrd`.**
+The DTB in `blob/dtb` is the one Linux uses; make sure you did not overwrite it
+with the stock DTB. The stock DTB belongs only in the *outer* boot image.
+
+---
+
+## Notes and credits
+
+* Kernel: `meowchik69/linux-dandelion-mainline` (7.3.8) on top of
+  `haretic/android-kernel-mt6765-rabbitr1` @ `61713405`.
+* Boot shim: [uniLoader](https://github.com/ivoszbg/uniLoader) (`blossom_defconfig`).
+* Boot chain / offsets: the Nura wiki's blossom recipe and
+  `luisnquin/mobile-config`'s `devices/xiaomi-dandelion`.
+* Minimal dtbo: `dandelion64-Archives/pmaports-mt6762`
+  (`device/testing/device-xiaomi-dandelion/minimal-dto.dts`).
+* pmOS debug-shell behaviour (`172.16.42.1`, telnetd, udhcpd) follows
+  `postmarketos-mkinitfs-hook-debug-shell`.
+
+This is a debug port, not a daily driver: no modules, no rootfs, no display
+stack beyond simplefb.

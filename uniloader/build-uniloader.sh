@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Build uniLoader for the Xiaomi "blossom" family (Redmi 10A = dandelion).
+#
+# uniLoader is a secondary bootloader that:
+#   * is flashed as the boot.img *kernel*,
+#   * embeds the real (mainline) kernel, DTB and ramdisk,
+#   * ignores the DTB that LK hands it and boots the embedded one,
+#   * injects linux,initrd-start / linux,initrd-end into /chosen.
+#
+# That is what lets a mainline kernel boot behind MediaTek's LK, which would
+# otherwise reject the boot image over dtbo / DTS requirements.
+set -euo pipefail
+
+UNILOADER_REPO="${UNILOADER_REPO:-https://github.com/ivoszbg/uniLoader}"
+WORKDIR="${WORKDIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+OUT="${OUT:-$WORKDIR/out}"
+UNILOADER_SRC="${UNILOADER_SRC:-$WORKDIR/uniLoader}"
+JOBS="${JOBS:-$(nproc)}"
+
+for tool in make gzip git; do
+	command -v "$tool" >/dev/null 2>&1 || { echo "ERROR: '$tool' not found" >&2; exit 1; }
+done
+command -v aarch64-linux-gnu-gcc >/dev/null 2>&1 || {
+	echo "ERROR: aarch64 cross compiler not found (apt-get install gcc-aarch64-linux-gnu)" >&2
+	exit 1
+}
+
+for f in Image mt6762g-xiaomi-dandelion.dtb initramfs.cpio.gz; do
+	[ -f "$OUT/$f" ] || { echo "ERROR: missing build artifact $OUT/$f" >&2; exit 1; }
+done
+
+echo "[uniloader] fetching $UNILOADER_REPO"
+if [ ! -d "$UNILOADER_SRC/.git" ]; then
+	git clone --depth 1 "$UNILOADER_REPO" "$UNILOADER_SRC"
+fi
+
+echo "[uniloader] installing blobs"
+mkdir -p "$UNILOADER_SRC/blob"
+cp "$OUT/Image" "$UNILOADER_SRC/blob/Image"
+cp "$OUT/mt6762g-xiaomi-dandelion.dtb" "$UNILOADER_SRC/blob/dtb"
+cp "$OUT/initramfs.cpio.gz" "$UNILOADER_SRC/blob/ramdisk"
+
+echo "[uniloader] blossom_defconfig"
+make -C "$UNILOADER_SRC" ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- blossom_defconfig
+
+echo "[uniloader] building ($JOBS jobs)"
+make -C "$UNILOADER_SRC" ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- -j"$JOBS"
+
+cp "$UNILOADER_SRC/uniLoader.gz" "$OUT/uniLoader.gz"
+ls -l "$OUT/uniLoader.gz" "$UNILOADER_SRC/uniLoader"
+echo "[uniloader] done"

@@ -1,0 +1,12 @@
+# Build output and cloned sources (never commit these)
+out/
+linux-src/
+uniLoader/
+linux-dandelion-mainline/
+build/
+__pycache__/
+*.pyc
+*.img
+*.dtbo
+*.dtb
+*.gz

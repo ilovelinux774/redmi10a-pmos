@@ -1,0 +1,127 @@
+#!/bin/sh
+# Debug initramfs for Xiaomi Redmi 10A (dandelion / garden, MT6762G)
+#
+# Goal: get the device reachable headlessly.
+#   * serial console on ttyS0 (from the kernel cmdline)
+#   * USB gadget with RNDIS + NCM, static address 172.16.42.1/24
+#   * DHCP server for the host (172.16.42.10 .. 172.16.42.50)
+#   * telnetd on 172.16.42.1:23
+#
+# Everything runs from the initramfs; there is no rootfs switch so the
+# device stays in this shell until powered off.
+
+BB=/bin/busybox
+PATH=/bin:/sbin:/usr/bin:/usr/sbin
+export PATH
+
+msg() { echo "$@"; }
+
+$BB mount -t proc     proc     /proc     2>/dev/null
+$BB mount -t sysfs    sysfs    /sys      2>/dev/null
+$BB mount -t devtmpfs devtmpfs /dev      2>/dev/null
+$BB mount -t tmpfs    tmpfs    /tmp      2>/dev/null
+$BB mount -t tmpfs    tmpfs    /run      2>/dev/null
+$BB mount -t configfs none     /sys/kernel/config 2>/dev/null
+
+$BB mkdir -p /dev/pts /root /etc /var/log /var/lib/misc /sys/kernel/config 2>/dev/null
+
+# Fallback device nodes if devtmpfs is unavailable.
+[ -c /dev/console ] || $BB mknod -m 600 /dev/console c 5 1
+[ -c /dev/null ]    || $BB mknod -m 666 /dev/null    c 1 3
+[ -c /dev/zero ]    || $BB mknod -m 666 /dev/zero    c 1 5
+[ -c /dev/tty ]     || $BB mknod -m 666 /dev/tty     c 5 0
+
+$BB hostname dandelion 2>/dev/null
+$BB ifconfig lo 127.0.0.1 up 2>/dev/null
+
+clear 2>/dev/null
+[ -r /etc/banner ] && $BB cat /etc/banner
+msg ""
+$BB cat /proc/version 2>/dev/null
+$BB uname -a 2>/dev/null
+msg ""
+
+# ---------------------------------------------------------------------------
+# USB gadget
+# ---------------------------------------------------------------------------
+setup_usb_gadget() {
+	[ -d /sys/kernel/config ] || { msg "configfs not mounted"; return 1; }
+
+	local G=/sys/kernel/config/usb_gadget/g1
+	$BB mkdir -p "$G" 2>/dev/null || { msg "cannot create gadget"; return 1; }
+
+	echo 0x18d1 > "$G/idVendor"  2>/dev/null
+	echo 0xd001 > "$G/idProduct" 2>/dev/null
+	echo 0x0200 > "$G/bcdUSB"   2>/dev/null
+	echo 0x0100 > "$G/bcdDevice" 2>/dev/null
+
+	$BB mkdir -p "$G/strings/0x409" 2>/dev/null
+	echo "Nura"             > "$G/strings/0x409/manufacturer" 2>/dev/null
+	echo "dandelion-debug"  > "$G/strings/0x409/product"      2>/dev/null
+	echo "0123456789abcdef"  > "$G/strings/0x409/serialnumber" 2>/dev/null
+
+	# RNDIS first (best host support), NCM as a second function.
+	$BB mkdir -p "$G/functions/rndis.usb0" 2>/dev/null
+	$BB mkdir -p "$G/functions/ncm.usb0"    2>/dev/null
+
+	$BB mkdir -p "$G/configs/b.1/strings/0x409" 2>/dev/null
+	echo "rndis+ncm" > "$G/configs/b.1/strings/0x409/configuration" 2>/dev/null
+	echo 500       > "$G/configs/b.1/MaxPower" 2>/dev/null
+
+	$BB ln -sf "$G/functions/rndis.usb0" "$G/configs/b.1/" 2>/dev/null
+	$BB ln -sf "$G/functions/ncm.usb0"    "$G/configs/b.1/" 2>/dev/null
+
+	# Pick whatever UDC the kernel registered (musb-hdrc.0 / 11200000.usb).
+	local udc
+	udc=$($BB cat /sys/class/udc/*/name 2>/dev/null | $BB head -n1)
+	[ -z "$udc" ] && udc=$($BB ls /sys/class/udc 2>/dev/null | $BB head -n1)
+	if [ -n "$udc" ]; then
+		echo "$udc" > "$G/UDC" 2>/dev/null \
+			&& msg "USB gadget enabled on UDC $udc" \
+			|| msg "could not bind UDC $udc (controller not in peripheral mode?)"
+	else
+		msg "no UDC found in /sys/class/udc"
+	fi
+}
+
+setup_usb_gadget
+
+# ---------------------------------------------------------------------------
+# Networking + services
+# ---------------------------------------------------------------------------
+$BB sleep 1 2>/dev/null
+
+if $BB ifconfig usb0 >/dev/null 2>&1; then
+	$BB ifconfig usb0 172.16.42.1 netmask 255.255.255.0 mtu 1500 up 2>/dev/null
+	$BB ifconfig usb0 2>/dev/null
+	msg "USB network up: 172.16.42.1/24 (host gets 172.16.42.10+)"
+else
+	msg "usb0 did not appear; is the gadget bound to a UDC?"
+fi
+
+if $BB ifconfig usb0 >/dev/null 2>&1; then
+	$BB touch /var/lib/misc/udhcpd.leases 2>/dev/null
+	$BB udhcpd -f /etc/udhcpd.conf >/var/log/udhcpd.log 2>&1 &
+	msg "DHCP server started for usb0"
+
+	$BB telnetd -l /bin/login.sh -p 23 -b 10 >/var/log/telnetd.log 2>&1 &
+	msg "telnetd listening on 172.16.42.1:23"
+else
+	msg "skipping DHCP/telnet (no usb0)"
+fi
+
+# ---------------------------------------------------------------------------
+# Console shell
+# ---------------------------------------------------------------------------
+msg ""
+msg "Dropping to a shell. Useful commands:"
+msg "  ifconfig usb0          dmesg | tail          ls /sys/class/udc"
+msg "  echo <udc> > /sys/kernel/config/usb_gadget/g1/UDC"
+msg ""
+
+# Interactive shell on the serial console (background), then keep init alive.
+$BB setsid /bin/sh -c 'exec /bin/sh -i < /dev/console > /dev/console 2>&1' >/dev/null 2>&1 &
+
+while true; do
+	$BB sleep 3600
+done
