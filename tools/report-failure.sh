@@ -1,22 +1,38 @@
 #!/usr/bin/env bash
-# Print the tail of a build log as GitHub Actions annotations.
+# Surface a build failure as GitHub Actions annotations.
 #
 # CI logs cannot be pulled from every environment, but check-run annotations
-# are readable through the REST API. Emitting the log tail as ::error:: lines
-# makes the actual compiler error visible without downloading the run log.
+# are readable through the REST API. The interesting part of a parallel kernel
+# build log is never the tail (make keeps going after the failing file), so
+# grep for the error lines and attach those.
 set -uo pipefail
 
 LOG="${1:-}"
-LINES="${LINES:-80}"
+LINES="${LINES:-40}"
+GREPLINES="${GREPLINES:-120}"
+MAXCHARS="${MAXCHARS:-60000}"
 
 if [ -z "$LOG" ] || [ ! -f "$LOG" ]; then
 	echo "::error::no log file to report ($LOG)"
 	exit 0
 fi
 
-echo "===== tail of $LOG ====="
+PAT='error:|Error [0-9]+|ERROR:|fatal error|No such file or directory|undefined reference|cannot find|not found|Permission denied|No space left|Killed|internal compiler error|segmentation fault|ld.lld: error|clang: error|make\[[0-9]+\]: \*\*\*'
+
+echo "===== $LOG ====="
+echo "----- error-ish lines -----"
+grep -nE "$PAT" "$LOG" | tail -n "$GREPLINES"
+echo "----- tail -----"
 tail -n "$LINES" "$LOG"
 
-# One annotation, newlines encoded as %0A so it survives the workflow command.
-MSG="$(tail -n "$LINES" "$LOG" | python3 -c 'import sys; print(sys.stdin.read().replace("\n", "%0A"))')"
-echo "::error title=build-failure::${MSG}"
+{
+	grep -nE "$PAT" "$LOG" | tail -n "$GREPLINES"
+	echo "===== tail ====="
+	tail -n "$LINES" "$LOG"
+} | python3 -c '
+import sys
+msg = sys.stdin.read().replace("\n", "%0A")
+if len(msg) > int(sys.argv[1]):
+    msg = msg[:int(sys.argv[1])] + "%0A(truncated)"
+print("::error title=build-failure::" + msg)
+' "$MAXCHARS"
