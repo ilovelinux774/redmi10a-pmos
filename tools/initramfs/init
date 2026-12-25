@@ -3,12 +3,12 @@
 #
 # Goal: get the device reachable headlessly.
 #   * serial console on ttyS0 (from the kernel cmdline)
-#   * USB gadget with RNDIS + NCM, static address 172.16.42.1/24
+#   * USB gadget with RNDIS, static address 172.16.42.1/24
 #   * DHCP server for the host (172.16.42.10 .. 172.16.42.50)
 #   * telnetd on 172.16.42.1:23
 #
-# Everything runs from the initramfs; there is no rootfs switch so the
-# device stays in this shell until powered off.
+# Everything runs from the initramfs; there is no rootfs switch so the device
+# stays in this shell until it is powered off.
 
 BB=/bin/busybox
 PATH=/bin:/sbin:/usr/bin:/usr/sbin
@@ -16,12 +16,12 @@ export PATH
 
 msg() { echo "$@"; }
 
-$BB mount -t proc     proc     /proc     2>/dev/null
-$BB mount -t sysfs    sysfs    /sys      2>/dev/null
-$BB mount -t devtmpfs devtmpfs /dev      2>/dev/null
-$BB mount -t tmpfs    tmpfs    /tmp      2>/dev/null
-$BB mount -t tmpfs    tmpfs    /run      2>/dev/null
-$BB mount -t configfs none     /sys/kernel/config 2>/dev/null
+$BB mount -t proc     proc     /proc                2>/dev/null
+$BB mount -t sysfs    sysfs    /sys                 2>/dev/null
+$BB mount -t devtmpfs devtmpfs /dev                 2>/dev/null
+$BB mount -t tmpfs    tmpfs    /tmp                 2>/dev/null
+$BB mount -t tmpfs    tmpfs    /run                 2>/dev/null
+$BB mount -t configfs none     /sys/kernel/config   2>/dev/null
 
 $BB mkdir -p /dev/pts /root /etc /var/log /var/lib/misc /sys/kernel/config 2>/dev/null
 
@@ -42,7 +42,8 @@ $BB uname -a 2>/dev/null
 msg ""
 
 # ---------------------------------------------------------------------------
-# USB gadget
+# USB gadget (RNDIS only: one net function per config, so the netdev name is
+# deterministic -- two functions would both try to call themselves usb0).
 # ---------------------------------------------------------------------------
 setup_usb_gadget() {
 	[ -d /sys/kernel/config ] || { msg "configfs not mounted"; return 1; }
@@ -56,32 +57,33 @@ setup_usb_gadget() {
 	echo 0x0100 > "$G/bcdDevice" 2>/dev/null
 
 	$BB mkdir -p "$G/strings/0x409" 2>/dev/null
-	echo "Nura"             > "$G/strings/0x409/manufacturer" 2>/dev/null
-	echo "dandelion-debug"  > "$G/strings/0x409/product"      2>/dev/null
-	echo "0123456789abcdef"  > "$G/strings/0x409/serialnumber" 2>/dev/null
+	echo "Nura"            > "$G/strings/0x409/manufacturer" 2>/dev/null
+	echo "dandelion-debug" > "$G/strings/0x409/product"      2>/dev/null
+	echo "0123456789abcdef" > "$G/strings/0x409/serialnumber" 2>/dev/null
 
-	# RNDIS first (best host support), NCM as a second function.
 	$BB mkdir -p "$G/functions/rndis.usb0" 2>/dev/null
-	$BB mkdir -p "$G/functions/ncm.usb0"    2>/dev/null
-
 	$BB mkdir -p "$G/configs/b.1/strings/0x409" 2>/dev/null
-	echo "rndis+ncm" > "$G/configs/b.1/strings/0x409/configuration" 2>/dev/null
-	echo 500       > "$G/configs/b.1/MaxPower" 2>/dev/null
+	echo "rndis" > "$G/configs/b.1/strings/0x409/configuration" 2>/dev/null
+	echo 500    > "$G/configs/b.1/MaxPower" 2>/dev/null
 
 	$BB ln -sf "$G/functions/rndis.usb0" "$G/configs/b.1/" 2>/dev/null
-	$BB ln -sf "$G/functions/ncm.usb0"    "$G/configs/b.1/" 2>/dev/null
 
-	# Pick whatever UDC the kernel registered (musb-hdrc.0 / 11200000.usb).
-	local udc
-	udc=$($BB cat /sys/class/udc/*/name 2>/dev/null | $BB head -n1)
-	[ -z "$udc" ] && udc=$($BB ls /sys/class/udc 2>/dev/null | $BB head -n1)
-	if [ -n "$udc" ]; then
-		echo "$udc" > "$G/UDC" 2>/dev/null \
-			&& msg "USB gadget enabled on UDC $udc" \
-			|| msg "could not bind UDC $udc (controller not in peripheral mode?)"
-	else
-		msg "no UDC found in /sys/class/udc"
-	fi
+	# Bind to whatever UDC the kernel registered (musb-hdrc.0 / 11200000.usb).
+	# Retry: the UDC can show up a moment after configfs is mounted.
+	local i udc
+	for i in 1 2 3 4 5 6 7 8; do
+		udc=$($BB cat /sys/class/udc/*/name 2>/dev/null | $BB head -n1)
+		[ -z "$udc" ] && udc=$($BB ls /sys/class/udc 2>/dev/null | $BB head -n1)
+		if [ -n "$udc" ] && echo "$udc" > "$G/UDC" 2>/dev/null; then
+			msg "USB gadget enabled on UDC $udc"
+			return 0
+		fi
+		$BB sleep 1 2>/dev/null
+	done
+
+	msg "could not bind a UDC (controller not in peripheral mode?)"
+	msg "UDCs seen: $($BB ls /sys/class/udc 2>/dev/null | tr '\n' ' ')"
+	return 1
 }
 
 setup_usb_gadget
@@ -89,27 +91,30 @@ setup_usb_gadget
 # ---------------------------------------------------------------------------
 # Networking + services
 # ---------------------------------------------------------------------------
-$BB sleep 1 2>/dev/null
+# usb0 appears once the gadget is bound to a UDC.
+i=0
+while [ "$i" -lt 10 ]; do
+	$BB ifconfig usb0 >/dev/null 2>&1 && break
+	$BB sleep 1 2>/dev/null
+	i=$((i + 1))
+done
 
 if $BB ifconfig usb0 >/dev/null 2>&1; then
-	$BB ifconfig usb0 172.16.42.1 netmask 255.255.255.0 mtu 1500 up 2>/dev/null
+	$BB ifconfig usb0 172.16.42.1 netmask 255.255.255.0 up 2>/dev/null
 	$BB ifconfig usb0 2>/dev/null
 	msg "USB network up: 172.16.42.1/24 (host gets 172.16.42.10+)"
-else
-	msg "usb0 did not appear; is the gadget bound to a UDC?"
-fi
 
-if $BB ifconfig usb0 >/dev/null 2>&1; then
 	$BB touch /var/lib/misc/udhcpd.leases 2>/dev/null
 	$BB udhcpd -f /etc/udhcpd.conf >/var/log/udhcpd.log 2>&1 &
 	msg "DHCP server started for usb0"
 
-	# -F keeps it in the foreground so the & below is what backgrounds it
-	# (-b is a bind address in busybox, not a backlog).
+	# -F keeps telnetd in the foreground so the & below is what backgrounds it
+	# (in busybox, -b is a bind address, not a backlog).
 	$BB telnetd -l /bin/login.sh -p 23 -F >/var/log/telnetd.log 2>&1 &
 	msg "telnetd listening on 172.16.42.1:23"
 else
-	msg "skipping DHCP/telnet (no usb0)"
+	msg "usb0 did not appear; is the gadget bound to a UDC?"
+	msg "network devices: $($BB ls /sys/class/net 2>/dev/null | tr '\n' ' ')"
 fi
 
 # ---------------------------------------------------------------------------

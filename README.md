@@ -7,7 +7,7 @@ Mainline-ish Linux + postmarketOS/Nura debug initramfs for the **Xiaomi Redmi 10
 The whole point is to get the device reachable headlessly over USB:
 
 * serial console on `ttyS0`
-* USB gadget with **RNDIS + NCM**
+* USB gadget with **RNDIS**
 * DHCP server on the device (`172.16.42.1/24`)
 * **`telnet 172.16.42.1 23`** — no password, straight to `/bin/sh`
 
@@ -159,7 +159,7 @@ LLVM 23.1.7, then:
    [`meowchik69/linux-dandelion-mainline`](https://github.com/meowchik69/linux-dandelion-mainline)
    (`patches/0001-dandelion-mainline-7.3.8.patch`, DTS, Novatek panel/touch
    drivers), then builds `Image` + `mt6762g-xiaomi-dandelion.dtb` with `LLVM=1`.
-2. `tools/build-initramfs.sh` — static busybox initramfs with the RNDIS/NCM
+2. `tools/build-initramfs.sh` — static busybox initramfs with the RNDIS
    gadget, DHCP and telnetd.
 3. `tools/build-dtbo.sh` — the minimal overlay.
 4. `uniloader/build-uniloader.sh` — `blossom_defconfig`, blobs in `blob/`,
@@ -223,9 +223,10 @@ If not, `cat /sys/class/udc/*/name` and
 device shell.
 
 **Gadget binds but the host sees an unknown device.**
-`idVendor`/`idProduct` are `0x18d1`/`0xd001`. RNDIS is the first function, so a
-Windows host should bind its RNDIS driver; a Linux host will use `rndis_host`
-or `cdc_ncm`.
+`idVendor`/`idProduct` are `0x18d1`/`0xd001`, and the only function in the
+config is `rndis.usb0` — one net function per config keeps the netdev name
+deterministic (`usb0`). A Windows host binds its RNDIS driver, a Linux host
+uses `rndis_host`.
 
 **Kernel panics after `free_initrd`.**
 The DTB in `blob/dtb` is the one Linux uses; make sure you did not overwrite it
