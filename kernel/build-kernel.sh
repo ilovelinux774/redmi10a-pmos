@@ -45,15 +45,19 @@ if [ ! -d "$KERNEL_SRC/.git" ]; then
 	git init -q "$KERNEL_SRC"
 	git -C "$KERNEL_SRC" remote add origin "$KERNEL_REPO"
 fi
-if ! git -C "$KERNEL_SRC" fetch --depth 1 --no-tags origin "$KERNEL_COMMIT" 2>/dev/null; then
-	echo "[kernel] direct sha fetch failed, trying tag $KERNEL_TAG"
-	if ! git -C "$KERNEL_SRC" fetch --depth 1 --no-tags origin "refs/tags/$KERNEL_TAG" 2>/dev/null; then
-		echo "[kernel] tag fetch failed, falling back to origin/main"
-		git -C "$KERNEL_SRC" fetch --depth 1 --no-tags origin main
-	fi
+# Deliberately no fallback to origin/main: building the wrong tree would give a
+# misleading failure much later. Abort loudly instead.
+if ! git -C "$KERNEL_SRC" fetch --depth 1 --no-tags origin "$KERNEL_COMMIT"; then
+	echo "ERROR: could not fetch $KERNEL_COMMIT from $KERNEL_REPO" >&2
+	exit 1
 fi
 git -C "$KERNEL_SRC" checkout -q --detach FETCH_HEAD
-echo "[kernel] checked out $(git -C "$KERNEL_SRC" rev-parse HEAD)"
+ACTUAL="$(git -C "$KERNEL_SRC" rev-parse HEAD)"
+if [ "$ACTUAL" != "$KERNEL_COMMIT" ]; then
+	echo "ERROR: checked out $ACTUAL, expected $KERNEL_COMMIT" >&2
+	exit 1
+fi
+echo "[kernel] checked out $ACTUAL"
 
 echo "[kernel] applying dandelion patchset"
 PATCH="$PATCH_SRC/patches/0001-dandelion-mainline-7.3.8.patch"

@@ -73,29 +73,49 @@ jobs:
 
       - name: Build kernel and DTB
         run: |
+          set -o pipefail
           export JOBS=4
-          ./kernel/build-kernel.sh
+          mkdir -p out
+          ./kernel/build-kernel.sh 2>&1 | tee out/kernel-build.log
         timeout-minutes: 90
 
       - name: Build debug initramfs
         run: |
+          set -o pipefail
           sudo apt-get install -y --no-install-recommends busybox-static
-          ./tools/build-initramfs.sh
+          ./tools/build-initramfs.sh 2>&1 | tee out/initramfs.log
 
       - name: Build minimal dtbo
-        run: ./tools/build-dtbo.sh
+        run: |
+          set -o pipefail
+          ./tools/build-dtbo.sh 2>&1 | tee out/dtbo.log
 
       - name: Build uniLoader
-        run: ./uniloader/build-uniloader.sh
+        run: |
+          set -o pipefail
+          ./uniloader/build-uniloader.sh 2>&1 | tee out/uniloader.log
 
       - name: Pack boot image
-        run: ./tools/make-bootimg.sh
+        run: |
+          set -o pipefail
+          ./tools/make-bootimg.sh 2>&1 | tee out/pack.log
 
       - name: Verify boot image
         run: |
           python3 tools/bootimg.py verify --bootimg out/boot-debug.img
           python3 tools/bootimg.py unpack --bootimg out/boot-debug.img --outdir out/unpacked --dtb-out out/unpacked/dtb.bin
           ls -l out/
+
+      - name: Report build failure
+        if: failure()
+        run: |
+          for f in out/kernel-build.log out/initramfs.log out/dtbo.log out/uniloader.log out/pack.log; do
+            [ -f "$f" ] && ./tools/report-failure.sh "$f"
+          done
+          echo "::error::disk space at failure:"
+          df -h / | sed 's/^/::error::/'
+          echo "::error::kernel checkout:"
+          git -C linux-src log --oneline -1 2>/dev/null | sed 's/^/::error::/' || true
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
