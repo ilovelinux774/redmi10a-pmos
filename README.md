@@ -128,10 +128,12 @@ A few ways out — pick whichever fits:
    self-contained image will not get past LK's overlay step and you want option
    4 instead.
 
-4. **Best compatibility: use the stock DTB.** If you hand the build your stock
-   `boot.img`, it packs the *stock* ramdisk and DTB into the outer boot image, so
-   the stock dtbo applies cleanly. Linux still gets the mainline DTB (uniLoader
-   ignores LK's). See the next section.
+4. **Best compatibility: use a DTB the device's dtbo already applies to.**
+   `blobs/dandelion-boot-backup.dtb` is the outer DTB pulled out of a boot image
+   that boots on a dandelion (crDroid backup) — the dtbo partition applies to it
+   on every normal boot. CI packs it into `out/boot-debug-stockdtb.img`: the
+   outer DTB survives LK's overlay step, and Linux still gets the mainline DTB
+   (uniLoader ignores LK's). See the next section.
 
 ---
 

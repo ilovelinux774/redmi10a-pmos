@@ -100,10 +100,21 @@ jobs:
           set -o pipefail
           ./tools/make-bootimg.sh 2>&1 | tee out/pack.log
 
+      - name: Pack dtbo-compatible boot image
+        run: |
+          set -o pipefail
+          # Outer DTB from a boot image that boots on the device (its dtbo
+          # applies to it on every boot). uniLoader ignores this DTB; it only
+          # has to survive LK's overlay-application step.
+          ./tools/make-bootimg.sh out/uniLoader.gz out/initramfs.cpio.gz \
+            blobs/dandelion-boot-backup.dtb out/boot-debug-stockdtb.img \
+            2>&1 | tee out/pack-stockdtb.log
+
       - name: Verify boot image
         run: |
           python3 tools/bootimg.py verify --bootimg out/boot-debug.img
           python3 tools/bootimg.py unpack --bootimg out/boot-debug.img --outdir out/unpacked --dtb-out out/unpacked/dtb.bin
+          python3 tools/bootimg.py verify --bootimg out/boot-debug-stockdtb.img
           ls -l out/
 
       - name: Report build failure
@@ -123,6 +134,7 @@ jobs:
           name: redmi10a-debug-bootimg
           path: |
             out/boot-debug.img
+            out/boot-debug-stockdtb.img
             out/dtbo.img
             out/uniLoader.gz
             out/initramfs.cpio.gz
