@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: GPL-2.0
+//
+// Headless variant of the dandelion mainline DTS for the debug boot image.
+//
+// The DSI/panel pipeline is disabled so its drivers never probe: a panel-init
+// hang shows up as "console text, then black screen, then watchdog reset" and
+// is invisible without a serial console. With DSI off, the simple-framebuffer
+// uniLoader sets up keeps the kernel console visible for the whole boot, and
+// the debug image (RNDIS + telnet) never needs a real display anyway.
+//
+// Built as mt6762g-xiaomi-dandelion-headless.dtb and embedded into uniLoader
+// for boot-debug-diag.img. The outer boot-image DTB is unchanged.
+
+#include "mt6762g-xiaomi-dandelion.dts"
+
+&dsi_phy {
+	status = "disabled";
+};
+
+&dsi {
+	status = "disabled";
+};

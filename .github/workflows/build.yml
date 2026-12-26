@@ -110,6 +110,17 @@ jobs:
             blobs/dandelion-boot-backup.dtb out/boot-debug-stockdtb.img \
             2>&1 | tee out/pack-stockdtb.log
 
+      - name: Build headless uniLoader (diag)
+        run: |
+          set -o pipefail
+          # Second uniLoader embedding the headless DTB (DSI/panel disabled):
+          # a panel-init hang cannot be observed without serial, so the diag
+          # image simply does not bring the display driver up. uniLoader's
+          # simple-framebuffer keeps the kernel console visible instead.
+          DTB_OVERRIDE="$PWD/out/mt6762g-xiaomi-dandelion-headless.dtb" \
+          UNILOADER_GZ_OUT="$PWD/out/uniLoader-headless.gz" \
+          ./uniloader/build-uniloader.sh 2>&1 | tee out/uniloader-headless.log
+
       - name: Pack diagnostic boot image
         run: |
           set -o pipefail
@@ -121,7 +132,7 @@ jobs:
           # initcall_debug prints "calling <fn>" before every initcall, so
           # the last line on a frozen screen names the hanging driver.
           CMDLINE="bootopt=64S3,32N2,64N2 buildvariant=user earlycon=mtk8250,0x11002000 console=ttyS0,921600n1 console=tty0 clk_ignore_unused regulator_ignore_unused pd_ignore_unused ignore_loglevel panic=0 softlockup_panic=1 hung_task_panic=1 keep_bootcon initcall_debug" \
-          ./tools/make-bootimg.sh out/uniLoader.gz out/initramfs.cpio.gz \
+          ./tools/make-bootimg.sh out/uniLoader-headless.gz out/initramfs.cpio.gz \
             blobs/dandelion-boot-backup.dtb out/boot-debug-diag.img \
             2>&1 | tee out/pack-diag.log
 
@@ -136,7 +147,7 @@ jobs:
       - name: Report build failure
         if: failure()
         run: |
-          for f in out/kernel-build.log out/initramfs.log out/dtbo.log out/uniloader.log out/pack.log; do
+          for f in out/kernel-build.log out/initramfs.log out/dtbo.log out/uniloader.log out/uniloader-headless.log out/pack.log; do
             [ -f "$f" ] && ./tools/report-failure.sh "$f"
           done
           echo "::error::disk space at failure:"
@@ -152,6 +163,7 @@ jobs:
             out/boot-debug.img
             out/boot-debug-stockdtb.img
             out/boot-debug-diag.img
+            out/uniLoader-headless.gz
             out/dtbo.img
             out/uniLoader.gz
             out/initramfs.cpio.gz

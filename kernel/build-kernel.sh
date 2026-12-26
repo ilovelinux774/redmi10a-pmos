@@ -73,6 +73,8 @@ cp "$PATCH_SRC/dts/mt6762g-xiaomi-dandelion.dts" \
    "$KERNEL_SRC/arch/arm64/boot/dts/mediatek/"
 cp "$PATCH_SRC/dts/mt6762g-xiaomi-dandelion-android.dts" \
    "$KERNEL_SRC/arch/arm64/boot/dts/mediatek/"
+cp "$WORKDIR/dts/mt6762g-xiaomi-dandelion-headless.dts" \
+   "$KERNEL_SRC/arch/arm64/boot/dts/mediatek/"
 mkdir -p "$KERNEL_SRC/drivers/gpu/drm/panel" "$KERNEL_SRC/drivers/input/touchscreen"
 cp "$PATCH_SRC/drivers/panel/panel-novatek-nt36525b-dijing.c" \
    "$KERNEL_SRC/drivers/gpu/drm/panel/"
@@ -103,12 +105,16 @@ make -C "$KERNEL_SRC" O="$OUT_DIR" ARCH=arm64 LLVM=1 -j"$JOBS" olddefconfig
 
 echo "[kernel] building Image + DTB ($JOBS jobs)"
 make -C "$KERNEL_SRC" O="$OUT_DIR" ARCH=arm64 LLVM=1 -j"$JOBS" \
-	Image mediatek/mt6762g-xiaomi-dandelion.dtb
+	Image mediatek/mt6762g-xiaomi-dandelion.dtb \
+	mediatek/mt6762g-xiaomi-dandelion-headless.dtb
 
 cp "$OUT_DIR/arch/arm64/boot/Image" "$OUT/Image"
 cp "$OUT_DIR/arch/arm64/boot/dts/mediatek/mt6762g-xiaomi-dandelion.dtb" \
    "$OUT/mt6762g-xiaomi-dandelion.dtb"
+cp "$OUT_DIR/arch/arm64/boot/dts/mediatek/mt6762g-xiaomi-dandelion-headless.dtb" \
+   "$OUT/mt6762g-xiaomi-dandelion-headless.dtb"
 gzip -c "$OUT/Image" > "$OUT/Image.gz"
 
-ls -l "$OUT/Image" "$OUT/Image.gz" "$OUT/mt6762g-xiaomi-dandelion.dtb"
+ls -l "$OUT/Image" "$OUT/Image.gz" "$OUT/mt6762g-xiaomi-dandelion.dtb" \
+      "$OUT/mt6762g-xiaomi-dandelion-headless.dtb"
 echo "[kernel] done"

@@ -37,7 +37,9 @@ fi
 echo "[uniloader] installing blobs"
 mkdir -p "$UNILOADER_SRC/blob"
 cp "$OUT/Image" "$UNILOADER_SRC/blob/Image"
-cp "$OUT/mt6762g-xiaomi-dandelion.dtb" "$UNILOADER_SRC/blob/dtb"
+# DTB_OVERRIDE: embed a different mainline DTB (e.g. the headless variant used
+# by the diagnostic image). Defaults to the standard one.
+cp "${DTB_OVERRIDE:-$OUT/mt6762g-xiaomi-dandelion.dtb}" "$UNILOADER_SRC/blob/dtb"
 cp "$OUT/initramfs.cpio.gz" "$UNILOADER_SRC/blob/ramdisk"
 
 echo "[uniloader] blossom_defconfig"
@@ -46,6 +48,6 @@ make -C "$UNILOADER_SRC" ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- blossom_d
 echo "[uniloader] building ($JOBS jobs)"
 make -C "$UNILOADER_SRC" ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- -j"$JOBS"
 
-cp "$UNILOADER_SRC/uniLoader.gz" "$OUT/uniLoader.gz"
-ls -l "$OUT/uniLoader.gz" "$UNILOADER_SRC/uniLoader"
+cp "$UNILOADER_SRC/uniLoader.gz" "${UNILOADER_GZ_OUT:-$OUT/uniLoader.gz}"
+ls -l "${UNILOADER_GZ_OUT:-$OUT/uniLoader.gz}" "$UNILOADER_SRC/uniLoader"
 echo "[uniloader] done"
