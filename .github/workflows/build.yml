@@ -82,9 +82,10 @@ jobs:
       - name: Build debug initramfs
         run: |
           set -o pipefail
-          # The initramfs busybox must be static aarch64; build-initramfs.sh
-          # cross-builds one from source and ELF-checks it (a host-arch
-          # busybox gave ENOEXEC panics: "No working init found").
+          # The initramfs busybox must be static aarch64. build-initramfs.sh
+          # fetches Debian's prebuilt busybox-static (arm64 + amd64 for the
+          # applet list) and ELF-checks the binary: a host-arch busybox gave
+          # ENOEXEC panics ("No working init found") on the device.
           ./tools/build-initramfs.sh 2>&1 | tee out/initramfs.log
 
       - name: Build minimal dtbo
