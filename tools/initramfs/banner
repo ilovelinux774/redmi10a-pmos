@@ -7,3 +7,5 @@
  Telnet      : telnet 172.16.42.1 23   (no password, /bin/sh)
  Serial      : ttyS0 (see kernel cmdline)
 -----------------------------------------------------------
+ Crash log   : cat /sys/fs/pstore/console-ramoops-0  (if present)
+-----------------------------------------------------------

@@ -110,11 +110,23 @@ jobs:
             blobs/dandelion-boot-backup.dtb out/boot-debug-stockdtb.img \
             2>&1 | tee out/pack-stockdtb.log
 
+      - name: Pack diagnostic boot image
+        run: |
+          set -o pipefail
+          # Same image, but no oops=panic / panic=N: an oops leaves userspace
+          # alive (telnet + /sys/fs/pstore), a hard panic freezes the screen
+          # so the backtrace can be read instead of reboot-looping.
+          CMDLINE="bootopt=64S3,32N2,64N2 buildvariant=user earlycon=mtk8250,0x11002000 console=ttyS0,921600n1 console=tty0 clk_ignore_unused regulator_ignore_unused pd_ignore_unused ignore_loglevel" \
+          ./tools/make-bootimg.sh out/uniLoader.gz out/initramfs.cpio.gz \
+            blobs/dandelion-boot-backup.dtb out/boot-debug-diag.img \
+            2>&1 | tee out/pack-diag.log
+
       - name: Verify boot image
         run: |
           python3 tools/bootimg.py verify --bootimg out/boot-debug.img
           python3 tools/bootimg.py unpack --bootimg out/boot-debug.img --outdir out/unpacked --dtb-out out/unpacked/dtb.bin
           python3 tools/bootimg.py verify --bootimg out/boot-debug-stockdtb.img
+          python3 tools/bootimg.py verify --bootimg out/boot-debug-diag.img
           ls -l out/
 
       - name: Report build failure
@@ -135,6 +147,7 @@ jobs:
           path: |
             out/boot-debug.img
             out/boot-debug-stockdtb.img
+            out/boot-debug-diag.img
             out/dtbo.img
             out/uniLoader.gz
             out/initramfs.cpio.gz
