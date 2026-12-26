@@ -14,7 +14,7 @@ BB=/bin/busybox
 PATH=/bin:/sbin:/usr/bin:/usr/sbin
 export PATH
 
-msg() { echo "$@"; }
+msg() { echo "$@"; [ -w /dev/kmsg ] && echo "initramfs: $*" > /dev/kmsg 2>/dev/null; return 0; }
 
 $BB mount -t proc     proc     /proc                2>/dev/null
 $BB mount -t sysfs    sysfs    /sys                 2>/dev/null
