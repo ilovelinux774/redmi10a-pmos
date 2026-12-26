@@ -19,6 +19,11 @@ msg() { echo "$@"; [ -w /dev/kmsg ] && echo "initramfs: $*" > /dev/kmsg 2>/dev/n
 $BB mount -t proc     proc     /proc                2>/dev/null
 $BB mount -t sysfs    sysfs    /sys                 2>/dev/null
 $BB mount -t devtmpfs devtmpfs /dev                 2>/dev/null
+# telnetd allocates ptys per connection: without devpts on /dev/pts every
+# telnet session closes instantly ("Connection closed by foreign host") and
+# telnetd dies -- observed on the device.
+$BB mkdir -p /dev/pts 2>/dev/null
+$BB mount -t devpts   devpts   /dev/pts             2>/dev/null
 $BB mount -t tmpfs    tmpfs    /tmp                 2>/dev/null
 $BB mount -t tmpfs    tmpfs    /run                 2>/dev/null
 $BB mount -t configfs none     /sys/kernel/config   2>/dev/null
