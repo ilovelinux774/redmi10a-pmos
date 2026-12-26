@@ -56,12 +56,24 @@ else
 	fetch_deb "$ARM64_DEB"
 	fetch_deb "$AMD64_DEB"
 
+	# Older Debian ships /bin/busybox, trixie+ (usrmerge) ships /usr/bin/busybox.
+	find_extracted_busybox() { # $1 = extraction dir
+		for cand in "$1/bin/busybox" "$1/usr/bin/busybox"; do
+			[ -f "$cand" ] && { printf '%s\n' "$cand"; return 0; }
+		done
+		return 1
+	}
+
+	ARM64_BIN="$(find_extracted_busybox "$OUT/bb-$ARM64_DEB.d")" \
+		|| { echo "ERROR: no busybox binary inside $ARM64_DEB" >&2; exit 1; }
+	HOSTBB="$(find_extracted_busybox "$OUT/bb-$AMD64_DEB.d")" \
+		|| { echo "ERROR: no busybox binary inside $AMD64_DEB" >&2; exit 1; }
+
 	mkdir -p "$STAGE/bin"
-	cp "$OUT/bb-$ARM64_DEB.d/bin/busybox" "$STAGE/bin/busybox"
+	cp "$ARM64_BIN" "$STAGE/bin/busybox"
 	# Same upstream version, built for the host: runs natively, so we can ask
 	# it for its applet list (the arm64 binary cannot run on x86_64).
-	HOSTBB="$OUT/bb-$AMD64_DEB.d/bin/busybox"
-	[ -x "$HOSTBB" ] || { echo "ERROR: host busybox missing after extraction" >&2; exit 1; }
+	[ -x "$HOSTBB" ] || chmod 0755 "$HOSTBB"
 	"$HOSTBB" --list > "$OUT/busybox-applets.txt"
 fi
 
