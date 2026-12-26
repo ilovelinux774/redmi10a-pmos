@@ -85,6 +85,15 @@ echo "[kernel] configuring ($OUT_DIR)"
 mkdir -p "$OUT_DIR"
 cp "$PATCH_SRC/configs/dandelion-linux.config" "$OUT_DIR/.config"
 
+# The stock config builds the legacy g_ether gadget into the kernel: it binds
+# the UDC at boot and wins the race against the configfs gadget in the debug
+# initramfs (observed: host sees 0525:a4a2 "Linux-USB Ethernet/RNDIS Gadget"
+# instead of our 18d1:d001). Turn it off so /init's configfs gadget binds.
+sed -i \
+	-e 's|^CONFIG_USB_ETH=.*|# CONFIG_USB_ETH is not set|' \
+	-e 's|^CONFIG_USB_ETH_RNDIS=.*|# CONFIG_USB_ETH_RNDIS is not set|' \
+	"$OUT_DIR/.config"
+
 # The shipped config points at drivers/video/logo/logo_project_larp_clut224.ppm,
 # which is not present in the tree ("No rule to make target"). Substitute a logo
 # that actually ships with the kernel.
