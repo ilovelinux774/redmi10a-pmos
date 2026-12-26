@@ -148,6 +148,15 @@ reproduction of the known-good Nura/blossom recipe you want the stock image:
   adb pull /sdcard/stock-boot.img
   ```
 
+You do not need a MIUI ROM specifically. Any `boot.img` that **boots on the device
+right now** carries a DTB the installed dtbo already applies to — a working
+custom ROM's backup is therefore a perfectly good source, and easier to get. If
+you only want its DTB:
+
+```sh
+./tools/extract-dtb.sh boot-backup.img dandelion.dtb
+```
+
 Then either build locally:
 
 ```sh
@@ -184,6 +193,10 @@ LLVM 23.1.7, then:
 4. `uniloader/build-uniloader.sh` — `blossom_defconfig`, blobs in `blob/`,
    produces `uniLoader.gz`.
 5. `tools/make-bootimg.sh` — packs the header-v2 image.
+6. `tools/make-bootimg-stock.sh` — same, but reuses a given boot image's
+   ramdisk and DTB for the outer image.
+7. `tools/extract-dtb.sh` — pulls the DTB out of a boot image.
+8. `tools/dtbinfo.py` — inspects a DTB/dtbo (fragments, targets, fixups).
 
 ### Boot image layout
 
