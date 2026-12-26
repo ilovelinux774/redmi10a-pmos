@@ -113,10 +113,12 @@ jobs:
       - name: Pack diagnostic boot image
         run: |
           set -o pipefail
-          # Same image, but no oops=panic / panic=N: an oops leaves userspace
-          # alive (telnet + /sys/fs/pstore), a hard panic freezes the screen
-          # so the backtrace can be read instead of reboot-looping.
-          CMDLINE="bootopt=64S3,32N2,64N2 buildvariant=user earlycon=mtk8250,0x11002000 console=ttyS0,921600n1 console=tty0 clk_ignore_unused regulator_ignore_unused pd_ignore_unused ignore_loglevel" \
+          # Same image, but: no oops=panic, and panic=0 AFTER the DTB's own
+          # bootargs (LK appends ours last, so panic=0 overrides the DTS's
+          # panic=15) -- a panic now freezes the screen forever instead of
+          # reboot-looping. softlockup/hung-task also panic, so hangs become
+          # visible traces too. keep_bootcon keeps earlycon alive as backup.
+          CMDLINE="bootopt=64S3,32N2,64N2 buildvariant=user earlycon=mtk8250,0x11002000 console=ttyS0,921600n1 console=tty0 clk_ignore_unused regulator_ignore_unused pd_ignore_unused ignore_loglevel panic=0 softlockup_panic=1 hung_task_panic=1 keep_bootcon" \
           ./tools/make-bootimg.sh out/uniLoader.gz out/initramfs.cpio.gz \
             blobs/dandelion-boot-backup.dtb out/boot-debug-diag.img \
             2>&1 | tee out/pack-diag.log
