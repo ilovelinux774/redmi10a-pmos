@@ -118,7 +118,9 @@ jobs:
           # panic=15) -- a panic now freezes the screen forever instead of
           # reboot-looping. softlockup/hung-task also panic, so hangs become
           # visible traces too. keep_bootcon keeps earlycon alive as backup.
-          CMDLINE="bootopt=64S3,32N2,64N2 buildvariant=user earlycon=mtk8250,0x11002000 console=ttyS0,921600n1 console=tty0 clk_ignore_unused regulator_ignore_unused pd_ignore_unused ignore_loglevel panic=0 softlockup_panic=1 hung_task_panic=1 keep_bootcon" \
+          # initcall_debug prints "calling <fn>" before every initcall, so
+          # the last line on a frozen screen names the hanging driver.
+          CMDLINE="bootopt=64S3,32N2,64N2 buildvariant=user earlycon=mtk8250,0x11002000 console=ttyS0,921600n1 console=tty0 clk_ignore_unused regulator_ignore_unused pd_ignore_unused ignore_loglevel panic=0 softlockup_panic=1 hung_task_panic=1 keep_bootcon initcall_debug" \
           ./tools/make-bootimg.sh out/uniLoader.gz out/initramfs.cpio.gz \
             blobs/dandelion-boot-backup.dtb out/boot-debug-diag.img \
             2>&1 | tee out/pack-diag.log
