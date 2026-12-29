@@ -319,3 +319,11 @@ with the stock DTB. The stock DTB belongs only in the *outer* boot image.
 
 This is a debug port, not a daily driver: no modules, no rootfs, no display
 stack beyond simplefb.
+
+Porting history on the porter's side: the dandelion is not their first
+mainline bring-up — see the repo owner's j4primelte work, where both the
+armv7l and arm64 downstream kernels (3.18) were built and booted pmOS
+natively (initramfs → rootfs → PID 1, WiFi working), *without* lk2nd, i.e.
+straight through the vendor boot chain. The dandelion project follows the
+same manual-build discipline (no prebuilt pmOS package paths; kernel,
+initramfs and boot image are assembled and CI-built in this repo).
