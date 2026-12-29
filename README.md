@@ -89,6 +89,22 @@ Known-good facts from device testing (2026-12-26):
   plus a vendor-style boot-mode encoding patch for `mtk_wdt_restart` so
   `reboot recovery` / `reboot bootloader` work like on Android.
 
+## Next phase: rootfs on a micro-SD card (Route A)
+
+The kernel already has everything Route A needs built in (`CONFIG_MMC_MTK=y`,
+`CONFIG_MMC_BLOCK=y`, `CONFIG_EXT4_FS=y`): the SD slot is `&mmc1` in the DTB
+and shows up as `/dev/mmcblk1` (the eMMC is `mmcblk0`). The plan:
+
+1. Build a rootfs image with `tools/make-sd-rootfs.sh` (minimal Alpine
+   aarch64, serial console on `ttyS0`, re-arms telnetd/udhcpd on the
+   already-configured `usb0` after switch_root), `dd` it to a micro-SD card.
+2. Extend `/init`: if `/dev/mmcblk1p1` mounts as ext4 and contains
+   `/sbin/init`, mount the essential filesystems inside and `switch_root`
+   into it; any failure falls back to today's debug shell.
+3. Android/crDroid on the eMMC stays untouched — Nura lives on the card.
+
+This tooling is prep only; nothing in the boot images references it yet.
+
 Run it:
 
 ```sh
