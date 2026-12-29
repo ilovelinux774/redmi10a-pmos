@@ -45,6 +45,24 @@ $BB mkdir -p /dev/pts /root /etc /var/log /var/lib/misc /sys/kernel/config 2>/de
 $BB hostname dandelion 2>/dev/null
 $BB ifconfig lo 127.0.0.1 up 2>/dev/null
 
+# ---------------------------------------------------------------------------
+# Self-rescue: pet the hardware watchdog (TOP_RGU @ 0x10007000) while alive.
+# If the kernel wedges hard for longer than the device timeout, the SoC
+# resets ITSELF -- LK's key-check window becomes reachable again and the
+# phone can be driven to fastboot/recovery without a battery drain.
+# (Watchdog applet runs in userspace: a dead system stops petting by design.)
+# ---------------------------------------------------------------------------
+if $BB watchdog --help >/dev/null 2>&1; then
+	for wd in /dev/watchdog0 /dev/watchdog; do
+		[ -c "$wd" ] || continue
+		$BB watchdog -t 10 -T 30 "$wd" >/dev/null 2>&1 &
+		msg "hardware watchdog armed ($wd): pets every 10 s, 30 s timeout"
+		break
+	done
+else
+	msg "busybox has no watchdog applet -- self-rescue not armed"
+fi
+
 clear 2>/dev/null
 [ -r /etc/banner ] && $BB cat /etc/banner
 msg ""
