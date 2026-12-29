@@ -320,6 +320,31 @@ with the stock DTB. The stock DTB belongs only in the *outer* boot image.
 This is a debug port, not a daily driver: no modules, no rootfs, no display
 stack beyond simplefb.
 
+## Status: the debug deliverable works (2026-12-26)
+
+`boot-debug-diag.img` was flashed to `boot` on a dandelion and produced a
+persistent root shell over telnet: banner, BusyBox aarch64 (Debian static),
+RNDIS gadget (`18d1:d001`) up at `172.16.42.1/24`, udhcpd offering
+`.10`–`.50`, telnetd answering. Earlier "wedged" states were mostly host-side
+illusions — see the IP-conflict trap below.
+
+Host side (Arch, no NetworkManager on an Ethernet-only box):
+
+```sh
+ip -o link                                  # gadget interface name
+sudo ip link set <name> up
+sudo ip addr add 172.16.42.10/24 dev <name> # host = .10 (or .2, ... any except .1)
+telnet 172.16.42.1                          # phone = .1, always
+```
+
+**IP-conflict trap:** the phone owns `172.16.42.1`. If the *host* accidentally
+holds `.1` on the gadget interface (easy to do with instructions that get the
+direction backwards), then `telnet 172.16.42.1` connects to the **host
+itself** — identical symptom to a dead telnetd ("connection refused"). If
+telnet to `.1` is refused, check `ip addr` for `.1` on your own box first.
+Both `.1` (phone) and the host address answering ping at the same time is the
+smoking gun of a half-wrong assignment.
+
 Porting history on the porter's side: the dandelion is not their first
 mainline bring-up — see the repo owner's j4primelte work, where both the
 armv7l and arm64 downstream kernels (3.18) were built and booted pmOS
