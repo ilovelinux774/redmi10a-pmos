@@ -63,11 +63,31 @@ GitHub Actions builds and publishes a `redmi10a-debug-bootimg` artifact:
 | file | what it is |
 | --- | --- |
 | `boot-debug.img` | the debug boot image (self-contained, mainline DTB) |
+| `boot-debug-stockdtb.img` | outer DTB from a booting dandelion ROM — the dtbo partition applies to it cleanly; the first image to try |
+| `boot-debug-diag.img` | headless DTB (DSI/panel off), `panic=5` (self-reboots), `initcall_debug`, our gadget — **the safe debug/test image** |
 | `uniLoader.gz` | the shim, with kernel + DTB + initramfs embedded |
 | `initramfs.cpio.gz` | the debug initramfs |
 | `mt6762g-xiaomi-dandelion.dtb` | the mainline DTB |
+| `mt6762g-xiaomi-dandelion-headless.dtb` | mainline DTB with DSI/phy/panel disabled |
 | `Image.gz` | the kernel, gzip-compressed |
 | `dtbo.img` | optional "minimal" overlay, see below |
+
+Known-good facts from device testing (2026-12-26):
+
+* The full chain boots: LK → dtbo on the ROM DTB → uniLoader → kernel 7.3.8 →
+  `/init` runs, `usb0` comes up at `172.16.42.1`, udhcpd and telnetd start.
+* The host interface name changes between boots (`enp0s29f7u5i1`, then
+  `enp0s29f7u5`) — always check `ip link` before configuring the host IP
+  `172.16.42.10/24`.
+* The kernel arms the PMIC long-press reset only if `mtk-pmic-keys` probed;
+  check `dmesg | grep -iE "pmic-keys|mt6357|pwrap"` from the shell. Without
+  it, a wedged kernel cannot be reset with the power button (reboot-reason
+  support and the PMIC long-press path are planned work, see below).
+* `reboot <mode>` on this kernel does not carry a boot reason (busybox cannot
+  pass one and `mtk_wdt_restart` ignores the argument) — power off and press
+  keys while LK is running instead. Planned: a `reboot-reason` helper binary
+  plus a vendor-style boot-mode encoding patch for `mtk_wdt_restart` so
+  `reboot recovery` / `reboot bootloader` work like on Android.
 
 Run it:
 
