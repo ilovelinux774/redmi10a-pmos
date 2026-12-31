@@ -83,9 +83,12 @@ build() {
 	done
 	_b="$(command -v ld.lld)" && MAKE_TOOLS="$MAKE_TOOLS LD=$_b"
 
+	# "modules" must be built: package() runs modules_install, and a
+	# targeted build (Image.gz dtb only) leaves modules.order behind,
+	# which kills modules_install with "No rule to make target".
 	make ARCH="$_carch" LLVM=1 $MAKE_TOOLS \
 		KBUILD_BUILD_VERSION="$((pkgrel + 1))-$_flavor" \
-		Image.gz mediatek/mt6762g-xiaomi-dandelion.dtb
+		Image.gz modules mediatek/mt6762g-xiaomi-dandelion.dtb
 }
 
 package() {
