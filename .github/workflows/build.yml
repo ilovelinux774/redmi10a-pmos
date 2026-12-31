@@ -182,8 +182,12 @@ jobs:
 
       - name: Install pmbootstrap
         run: |
-          pip3 install --user pmbootstrap==2.0.0 2>/dev/null \
-            || pip3 install --break-system-packages --user pmbootstrap==2.0.0
+          # pip only ships up to pmbootstrap 2.1.0, but the v24.06 pmaports
+          # branch demands >= 2.3.2 (instant exit 1 otherwise). Install 2.3.3
+          # from git instead (upstream, github mirror as fallback).
+          pip3 install --user "git+https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git@2.3.3" 2>/dev/null \
+            || pip3 install --user "git+https://github.com/external-mirrors/pmbootstrap.git@2.3.3" 2>/dev/null \
+            || pip3 install --break-system-packages --user "git+https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git@2.3.3"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Seed pmbootstrap config (non-interactive, no init prompts)
@@ -213,13 +217,16 @@ jobs:
           cp -r pmaports/dandelion/* "$WORK/cache_git/pmaports/device/testing/"
 
       - name: Build kernel package (7.3.8 graft, cross)
-        run: pmbootstrap build linux-xiaomi-dandelion --force
+        run: |
+          # yes | answers the non-TTY work-dir migration prompts (CI has no tty;
+          # without it pmbootstrap dies on 'EOF when reading a line').
+          yes | pmbootstrap build linux-xiaomi-dandelion --force
         timeout-minutes: 90
 
       - name: Build firmware + device packages
         run: |
-          pmbootstrap build firmware-xiaomi-dandelion --force
-          pmbootstrap build device-xiaomi-dandelion --force
+          yes | pmbootstrap build firmware-xiaomi-dandelion --force
+          yes | pmbootstrap build device-xiaomi-dandelion --force
 
       - name: Collect built packages
         run: |
