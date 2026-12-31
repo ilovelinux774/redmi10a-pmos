@@ -228,6 +228,14 @@ jobs:
           yes | pmbootstrap --config-channels "$GITHUB_WORKSPACE/channels.cfg" build firmware-xiaomi-dandelion --force
           yes | pmbootstrap --config-channels "$GITHUB_WORKSPACE/channels.cfg" build device-xiaomi-dandelion --force
 
+      - name: Report pmOS build failure
+        if: failure()
+        run: |
+          # pmbootstrap's own log -> GitHub check-run annotations (readable
+          # via the REST API even where Actions log endpoints are not).
+          LOG="$HOME/.local/var/pmbootstrap/log.txt"
+          [ -f "$LOG" ] && LINES=120 ./tools/report-failure.sh "$LOG" || echo "no pmbootstrap log found"
+
       - name: Collect built packages
         run: |
           mkdir -p out/pmos
