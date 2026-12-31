@@ -207,12 +207,17 @@ jobs:
         run: |
           # Edge (main): Alpine edge is the only channel publishing cross
           # toolchains (gcc-aarch64 -- absent from all stable branches).
-          # gitlab primary, GitHub mirror fallback (gitlab throttled us).
+          # pmbootstrap 3.x reads channels.cfg from the remote whose URL is
+          # gitlab.nura.eco/nura/pmaports.git (the postmarketOS->Nura
+          # rename) -- clone canonical first; mirror fallback must set-url
+          # to the canonical URL or parse_channels_cfg raises instantly.
           WORK="$HOME/.local/var/pmbootstrap"
-          git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmaports.git \
+          git clone --depth 1 https://gitlab.nura.eco/nura/pmaports.git \
             "$WORK/cache_git/pmaports" \
-          || git clone --depth 1 https://github.com/external-mirrors/pmaports \
-            "$WORK/cache_git/pmaports"
+          || { git clone --depth 1 https://github.com/external-mirrors/pmaports \
+                 "$WORK/cache_git/pmaports" \
+            && git -C "$WORK/cache_git/pmaports" remote set-url origin \
+                 https://gitlab.nura.eco/nura/pmaports.git; }
           cp -r pmaports/dandelion/* "$WORK/cache_git/pmaports/device/testing/"
 
       - name: Build kernel package (7.3.8 graft, cross)
