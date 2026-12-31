@@ -234,7 +234,13 @@ jobs:
           # pmbootstrap's own log -> GitHub check-run annotations (readable
           # via the REST API even where Actions log endpoints are not).
           LOG="$HOME/.local/var/pmbootstrap/log.txt"
-          [ -f "$LOG" ] && LINES=120 ./tools/report-failure.sh "$LOG" || echo "no pmbootstrap log found"
+          if [ -f "$LOG" ]; then
+            grep -B2 -A25 "unable to select" "$LOG" | head -60
+            grep -iE "no such package|conflicts|required by|satisfies" "$LOG" | head -40
+            LINES=120 ./tools/report-failure.sh "$LOG"
+          else
+            echo "no pmbootstrap log found"
+          fi
 
       - name: Collect built packages
         run: |
