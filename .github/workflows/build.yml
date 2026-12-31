@@ -201,8 +201,11 @@ jobs:
 
       - name: Clone pmaports and overlay the blossom packages
         run: |
+          # pmbootstrap 2.0.0 enforces the pmaports.cfg version gates; current
+          # master requires a newer pmbootstrap (instant exit 1 at startup).
+          # Pair pmbootstrap 2.0.0 with its contemporary stable branch.
           WORK="$HOME/.local/var/pmbootstrap"
-          git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmaports.git \
+          git clone --depth 1 -b v24.06 https://gitlab.postmarketos.org/postmarketOS/pmaports.git \
             "$WORK/cache_git/pmaports"
           cp -r pmaports/dandelion/* "$WORK/cache_git/pmaports/device/testing/"
 
