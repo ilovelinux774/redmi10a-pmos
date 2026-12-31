@@ -207,6 +207,9 @@ jobs:
           WORK="$HOME/.local/var/pmbootstrap"
           git clone --depth 1 -b v24.06 https://gitlab.postmarketos.org/postmarketOS/pmaports.git \
             "$WORK/cache_git/pmaports"
+          # pmbootstrap reads channels.cfg via `git show origin/master:...`
+          # -- the shallow v24.06 clone has no master ref without this.
+          git -C "$WORK/cache_git/pmaports" fetch --depth 1 origin master
           cp -r pmaports/dandelion/* "$WORK/cache_git/pmaports/device/testing/"
 
       - name: Build kernel package (7.3.8 graft, cross)
