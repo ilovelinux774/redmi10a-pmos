@@ -219,13 +219,13 @@ jobs:
         run: |
           # yes | answers the non-TTY work-dir migration prompts (CI has no tty;
           # without it pmbootstrap dies on 'EOF when reading a line').
-          yes | pmbootstrap --config-channels "$GITHUB_WORKSPACE/channels.cfg" build linux-xiaomi-dandelion --force
+          yes | pmbootstrap build linux-xiaomi-dandelion --force
         timeout-minutes: 90
 
       - name: Build firmware + device packages
         run: |
-          yes | pmbootstrap --config-channels "$GITHUB_WORKSPACE/channels.cfg" build firmware-xiaomi-dandelion --force
-          yes | pmbootstrap --config-channels "$GITHUB_WORKSPACE/channels.cfg" build device-xiaomi-dandelion --force
+          yes | pmbootstrap build firmware-xiaomi-dandelion --force
+          yes | pmbootstrap build device-xiaomi-dandelion --force
 
       - name: Report pmOS build failure
         if: failure()
