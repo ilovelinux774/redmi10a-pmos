@@ -203,6 +203,21 @@ msg ""
 # Interactive shell on the serial console (background), then keep init alive.
 $BB setsid /bin/sh -c 'exec /bin/sh -i < /dev/console > /dev/console 2>&1' >/dev/null 2>&1 &
 
+# ---------------------------------------------------------------------------
+# PID1 signal handling: busybox reboot/halt/poweroff WITHOUT -f merely signal
+# PID 1 and return exit 0 -- with a custom init nothing acts on the signal
+# (observed on device: `reboot` returned, dmesg printed, phone stayed up).
+# Turn the init signals into a direct reboot(2): plain `reboot` now works
+# from any shell; `reboot -f` bypasses this entirely and always works.
+# sleep is backgrounded so `wait` returns immediately on a trapped signal.
+# ---------------------------------------------------------------------------
+on_init_signal() {
+	msg "init signal received -- clean reboot (poweroff unavailable: mainline has no MT6357 pm_power_off)"
+	$BB sync
+	exec $BB reboot -f
+}
+trap on_init_signal TERM USR1 USR2
 while true; do
-	$BB sleep 3600
+	$BB sleep 3600 &
+	wait
 done

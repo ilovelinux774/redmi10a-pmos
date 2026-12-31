@@ -352,7 +352,7 @@ smoking gun of a half-wrong assignment.
 | power held ≥ 5 s (alive system) | initramfs monitor: clean `reboot -f` | WDT warm reset, **ramoops evidence kept** |
 | power held ≥ 8 s (any state) | PMIC hardware long-press reset (MT6357 `LP_ONEKEY`, TD=0) | resets the board even with a hung kernel; power cycle, ramoops lost |
 | kernel hung ≥ 30 s | `/init` pets `/dev/watchdog0`; uniLoader arms RGU for 30 s at boot | SoC self-reset → LK key window reachable |
-| `reboot` from the shell | mtk_wdt restart handler | warm reset, proven on device |
+| `reboot` from the shell | mtk_wdt restart handler | warm reset, proven on device; busybox without `-f` only signals init — `/init` traps TERM/USR1/USR2 → `reboot -f` |
 | `poweroff` | **not implemented** | mainline has no MT6357 `pm_power_off`; vendor power-off goes through preloader cooperation (parked research) |
 
 The 8 s PMIC reset required a DTS fix: `mtk-pmic-keys` defaults to
