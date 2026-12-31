@@ -69,7 +69,10 @@ prepare() {
 
 build() {
 	unset LDFLAGS
-	make ARCH="$_carch" LLVM=1 \
+	# Alpine ships versioned llvm tools (llvm-readelf-17, ...): LLVM=1 alone
+	# calls unversioned llvm-readelf/nm/objcopy and dies in vdso_prepare
+	# (Error 127). LLVM_SUFFIX selects the versioned names.
+	make ARCH="$_carch" LLVM=1 LLVM_SUFFIX=-17 \
 		KBUILD_BUILD_VERSION="$((pkgrel + 1))-$_flavor" \
 		Image.gz mediatek/mt6762g-xiaomi-dandelion.dtb
 }
