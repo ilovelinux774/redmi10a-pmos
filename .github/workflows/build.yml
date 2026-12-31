@@ -192,8 +192,11 @@ jobs:
 
       - name: Seed pmbootstrap config (non-interactive, no init prompts)
         run: |
+          # pmbootstrap 3.x reads pmbootstrap_v3.cfg; the mere presence of
+          # the old pmbootstrap.cfg makes it demand an init re-run.
+          # Same INI shape, new name (verified against pmb/core/config.py).
           mkdir -p ~/.config
-          cat > ~/.config/pmbootstrap.cfg <<'EOF'
+          cat > ~/.config/pmbootstrap_v3.cfg <<'EOF'
           [pmbootstrap]
           device = xiaomi-dandelion
           user = pmos
