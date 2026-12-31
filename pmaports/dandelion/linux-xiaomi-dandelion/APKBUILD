@@ -74,7 +74,8 @@ build() {
 	# (/usr/bin/llvm-readelf, /usr/bin/ld.lld); plain LLVM=1 finds them.
 	# Overrides are added only for tools that actually resolve, so an
 	# empty assignment can never clobber the kernel's default.
-	local MAKE_TOOLS=""
+	# global on purpose: package() reuses it for modules_install
+	MAKE_TOOLS=""
 	for _t in AR:llvm-ar NM:llvm-nm OBJCOPY:llvm-objcopy \
 	          OBJDUMP:llvm-objdump READELF:llvm-readelf \
 	          STRIP:llvm-strip HOSTAR:llvm-ar; do
@@ -93,8 +94,11 @@ package() {
 	install -Dm644 "$builddir/arch/$_carch/boot/Image.gz" \
 		"$pkgdir/boot/vmlinuz"
 
+	# Same toolchain as build(): without LLVM=1 the plain env CC
+	# (abuild's ccache triplet-gcc wrapper) gets used and dies -- nothing
+	# in the chroot provides aarch64-alpine-linux-musl-gcc.
 	make modules_install dtbs_install \
-		ARCH="$_carch" \
+		ARCH="$_carch" LLVM=1 $MAKE_TOOLS \
 		INSTALL_PATH="$pkgdir"/boot/ \
 		INSTALL_MOD_PATH="$pkgdir" \
 		INSTALL_MOD_STRIP=1 \
