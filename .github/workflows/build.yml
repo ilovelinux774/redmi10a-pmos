@@ -221,6 +221,10 @@ jobs:
                  "$WORK/cache_git/pmaports" \
             && git -C "$WORK/cache_git/pmaports" remote set-url origin \
                  https://gitlab.nura.eco/nura/pmaports.git; }
+          # Stamp the work dir with pmbootstrap 3.13.1's work_version:
+          # a work folder without a current stamp (we hand-create cache_git)
+          # otherwise hits "can't migrate that automatically".
+          echo 9 > "$WORK/version"
           cp -r pmaports/dandelion/* "$WORK/cache_git/pmaports/device/testing/"
 
       - name: Build kernel package (7.3.8 graft, cross)
