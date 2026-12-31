@@ -12,10 +12,13 @@
 set -euo pipefail
 
 UNILOADER_REPO="${UNILOADER_REPO:-https://github.com/ivoszbg/uniLoader}"
+WORKDIR="${WORKDIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 # Pinned so our WDT-arming patch always applies deterministically.
+# (PATCH_FILE needs WORKDIR -- define it first; with `set -u` an unset
+# reference kills the script instantly, which is exactly what happened
+# on the first attempt: "Build uniLoader" failed in <1 s.)
 UNILOADER_COMMIT="${UNILOADER_COMMIT:-ebfce2a040b120ff16d232f30978816c8c9c1317}"
 PATCH_FILE="$WORKDIR/uniloader/0001-uniloader-blossom-arm-wdt.patch"
-WORKDIR="${WORKDIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 OUT="${OUT:-$WORKDIR/out}"
 UNILOADER_SRC="${UNILOADER_SRC:-$WORKDIR/uniLoader}"
 JOBS="${JOBS:-$(nproc)}"
