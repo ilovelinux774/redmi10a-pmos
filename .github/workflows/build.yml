@@ -205,28 +205,28 @@ jobs:
 
       - name: Clone pmaports and overlay the blossom packages
         run: |
-          # pmbootstrap 2.0.0 enforces the pmaports.cfg version gates; current
-          # master requires a newer pmbootstrap (instant exit 1 at startup).
-          # Pair pmbootstrap 2.0.0 with its contemporary stable branch.
+          # Pair pmbootstrap 2.3.3 with the v24.06 stable branch. gitlab is
+          # primary; the GitHub mirror is the fallback (gitlab has throttled
+          # this runner before -- exit 128). channels.cfg is committed in
+          # this repo, so no origin/master fetch is needed at all.
           WORK="$HOME/.local/var/pmbootstrap"
           git clone --depth 1 -b v24.06 https://gitlab.postmarketos.org/postmarketOS/pmaports.git \
+            "$WORK/cache_git/pmaports" \
+          || git clone --depth 1 -b v24.06 https://github.com/external-mirrors/pmaports \
             "$WORK/cache_git/pmaports"
-          # pmbootstrap reads channels.cfg via `git show origin/master:...`
-          # -- the shallow v24.06 clone has no master ref without this.
-          git -C "$WORK/cache_git/pmaports" fetch --depth 1 origin master
           cp -r pmaports/dandelion/* "$WORK/cache_git/pmaports/device/testing/"
 
       - name: Build kernel package (7.3.8 graft, cross)
         run: |
           # yes | answers the non-TTY work-dir migration prompts (CI has no tty;
           # without it pmbootstrap dies on 'EOF when reading a line').
-          yes | pmbootstrap build linux-xiaomi-dandelion --force
+          yes | pmbootstrap --config-channels "$GITHUB_WORKSPACE/channels.cfg" build linux-xiaomi-dandelion --force
         timeout-minutes: 90
 
       - name: Build firmware + device packages
         run: |
-          yes | pmbootstrap build firmware-xiaomi-dandelion --force
-          yes | pmbootstrap build device-xiaomi-dandelion --force
+          yes | pmbootstrap --config-channels "$GITHUB_WORKSPACE/channels.cfg" build firmware-xiaomi-dandelion --force
+          yes | pmbootstrap --config-channels "$GITHUB_WORKSPACE/channels.cfg" build device-xiaomi-dandelion --force
 
       - name: Collect built packages
         run: |
