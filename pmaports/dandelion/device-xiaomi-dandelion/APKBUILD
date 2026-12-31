@@ -1,0 +1,39 @@
+# Reference: <https://postmarketos.org/devicepkg>
+pkgname=device-xiaomi-dandelion
+pkgdesc="Xiaomi Redmi 9A"
+pkgver=1
+pkgrel=0
+url="https://postmarketos.org"
+license="MIT"
+arch="aarch64"
+options="!check !archcheck"
+depends="
+	linux-xiaomi-dandelion
+	firmware-xiaomi-dandelion
+	mkbootimg
+	postmarketos-base
+"
+makedepends="devicepkg-dev"
+source="
+	deviceinfo
+	modules-initfs
+"
+
+build() {
+	devicepkg_build $startdir $pkgname
+}
+
+package() {
+	devicepkg_package $startdir $pkgname
+}
+
+nonfree_firmware() {
+	pkgdesc="Touchscreen, Wifi and Bluetooth firmware"
+	depends="firmware-xiaomi-dandelion"
+	mkdir "$subpkgdir"
+}
+
+sha512sums="
+c6b52ea76cd0fa7578cc314889f09957dc23932d734cfa449a71a9115b01b4a7097f939ceb7075d01070b9605128c1d5643e70a98a7ebd4313af1b7d8c2cf520  deviceinfo
+e70bae17df23dcaaaea0e2d3616556f04baa23f8ee1357785c0f539bf97282d8ddff53953e155b72689bb73beb38c2da3d08de2a61e866684edfa10a6593885d  modules-initfs
+"

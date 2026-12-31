@@ -1,0 +1,29 @@
+pkgname=firmware-xiaomi-dandelion
+_realname=proprietary-firmware-xiaomi-blossom
+pkgver=1
+pkgrel=0
+pkgdesc="Proprietary blob for blossom devices. !!CAN BE USED OUTSIDE OF DANDELION"
+url="https://github.com/evilMyQueen/$_realname"
+arch="aarch64"
+license="proprietary"
+options="!strip !check !archcheck !tracedeps pmb:cross-native"
+
+_commit="be83250217e5fa1e09b52f67756d91d7c227ca4a"
+
+source="
+	$_realname-$_commit.tar.gz::$url/archive/$_commit.tar.gz
+	firmware.files
+	"
+
+package() {
+	cd "$srcdir/$_realname-$_commit/"
+	while IFS="" read -r _i || [ -n "$_i" ]; do
+		[ ! -d $(dirname $_i) ] && mkdir -p $(dirname $_i)
+		echo $_i
+		install -Dm644 $_i "$pkgdir/$_i"
+	done < "$srcdir/firmware.files"
+}
+sha512sums="
+9baee41fb1301ef46f0e4c54eef7db86bd509e2c59193cf069de1834267cbe282ff396dcb82bbc0b798c61b0ba1c0c3e7a8730f29e0c2ec3aa6e39f22be2d013  proprietary-firmware-xiaomi-blossom-be83250217e5fa1e09b52f67756d91d7c227ca4a.tar.gz
+9d8df1d98913a1e05ac00a422aea4ab5ffa083dcc6d7bc8dc36a5019fe84b48a994bc1430632a93c2cd99450b9f6504ed63ea192056a441c7db22cdddbdee729  firmware.files
+"

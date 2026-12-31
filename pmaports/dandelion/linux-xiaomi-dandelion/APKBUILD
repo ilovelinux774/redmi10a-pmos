@@ -1,0 +1,99 @@
+# Freakinstein graft: pmOS device-package plumbing from evilMyQueen's
+# pmaports-blossom (donor), kernel replaced with the proven 7.3.8 recipe this
+# repo has already booted on the Redmi 10A:
+#   haretic/android-kernel-mt6765-rabbitr1 @ 61713405 (v7.3.8)
+#   + meowchik69/linux-dandelion-mainline patch 0001 + DTS + panel/touch
+#   + dandelion-linux.config (USB_ETH disabled: g_ether steals the UDC from
+#     the configfs gadget; logo file fixed to one that ships with the tree)
+# Built with LLVM=1 (clang), same as kernel/build-kernel.sh in this repo.
+pkgname=linux-xiaomi-dandelion
+pkgver=7.3.8
+pkgrel=0
+pkgdesc="Xiaomi dandelion mainline (Redmi 9A / 10A, blossom family)"
+arch="aarch64"
+_carch="arm64"
+_flavor="xiaomi-dandelion"
+url="https://kernel.org"
+license="GPL-2.0-only"
+options="!strip !check !tracedeps pmb:cross-native pmb:kconfigcheck"
+
+_kcommit="61713405aa5bfda97fad57d6f1aed003fad2ea2b"
+_mcommit="604a28b0e52f1f34c6182c6005cf7f0162c94095"
+_config="config-$_flavor.$arch"
+source="
+	$pkgname-$_kcommit.tar.gz::https://codeload.github.com/haretic/android-kernel-mt6765-rabbitr1/tar.gz/$_kcommit
+	linux-dandelion-mainline-$_mcommit.tar.gz::https://codeload.github.com/meowchik69/linux-dandelion-mainline/tar.gz/$_mcommit
+	$_config
+"
+builddir="$srcdir/android-kernel-mt6765-rabbitr1-$_kcommit"
+_payload="$srcdir/linux-dandelion-mainline-$_mcommit"
+_outdir="."
+
+makedepends="
+	bash
+	bc
+	bison
+	clang-dev
+	flex
+	gzip
+	lld-dev
+	llvm-dev
+	openssl-dev
+	perl
+	python3
+	xz
+"
+
+prepare() {
+	default_prepare
+
+	# Proven boot recipe (identical to kernel/build-kernel.sh):
+	# mainline patch 0001, dandelion DTS, panel + touchscreen drivers.
+	patch -p1 -d "$builddir" \
+		< "$_payload/patches/0001-dandelion-mainline-7.3.8.patch"
+	cp "$_payload/dts/mt6762g-xiaomi-dandelion.dts" \
+		"$builddir/arch/arm64/boot/dts/mediatek/"
+	mkdir -p "$builddir/drivers/gpu/drm/panel" \
+		"$builddir/drivers/input/touchscreen"
+	cp "$_payload/drivers/panel/panel-novatek-nt36525b-dijing.c" \
+		"$builddir/drivers/gpu/drm/panel/"
+	cp "$_payload/drivers/touchscreen/novatek-nt36525-spi.c" \
+		"$builddir/drivers/input/touchscreen/"
+
+	# Register our DTB so dtbs_install picks it up for the pmOS initramfs.
+	echo 'dtb-$(CONFIG_ARCH_MEDIATEK) += mt6762g-xiaomi-dandelion.dtb' \
+		>> "$builddir/arch/arm64/boot/dts/mediatek/Makefile"
+
+	cp "$srcdir/$_config" "$builddir/.config"
+}
+
+build() {
+	unset LDFLAGS
+	make ARCH="$_carch" LLVM=1 \
+		KBUILD_BUILD_VERSION="$((pkgrel + 1))-$_flavor" \
+		Image.gz mediatek/mt6762g-xiaomi-dandelion.dtb
+}
+
+package() {
+	mkdir -p "$pkgdir"/boot
+
+	install -Dm644 "$builddir/arch/$_carch/boot/Image.gz" \
+		"$pkgdir/boot/vmlinuz"
+
+	make modules_install dtbs_install \
+		ARCH="$_carch" \
+		INSTALL_PATH="$pkgdir"/boot/ \
+		INSTALL_MOD_PATH="$pkgdir" \
+		INSTALL_MOD_STRIP=1 \
+		INSTALL_DTBS_PATH="$pkgdir"/boot/dtbs
+	rm -f "$pkgdir"/lib/modules/*/build "$pkgdir"/lib/modules/*/source
+
+	install -D "$builddir"/include/config/kernel.release \
+		"$pkgdir"/usr/share/kernel/$_flavor/kernel.release
+}
+
+sha512sums="
+f48d5c4eac6f52f520e3e837ff439866ba8b887762a590ec1cc20ed0b0588573f8ac03579ebfc043d4bcbd3c15bc7da8b91417af2b14262e3941561b275b5940  linux-xiaomi-dandelion-61713405aa5bfda97fad57d6f1aed003fad2ea2b.tar.gz
+4421e41993e6932637f7a744dbf2d0a204c36bc9a26fe88ddafeca91d3753cfb2b7b2bb3ab3284d20c55fc3a104f437ef6af44a5280ef45b5cdc1cd7b802b85b  linux-dandelion-mainline-604a28b0e52f1f34c6182c6005cf7f0162c94095.tar.gz
+17b248574258f5b2a67bf989f31f42149e81949a765c50758b0e71ded25c306c97f9976bbb56dc68a332f72250a0d71ad48a8b3b0407a32ba9d00594d6b14a85  config-xiaomi-dandelion.aarch64
+"
