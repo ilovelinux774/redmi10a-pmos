@@ -33,12 +33,12 @@ makedepends="
 	bash
 	bc
 	bison
-	clang-dev
+	clang
 	flex
 	gzip
 	kmod
-	lld-dev
-	llvm-dev
+	lld
+	llvm
 	openssl-dev
 	perl
 	python3
@@ -70,20 +70,19 @@ prepare() {
 
 build() {
 	unset LDFLAGS
-	_pick_tool() { command -v "$1" || command -v "$2" || return; }
-	# Alpine packaging is mixed: clang/ld.lld are unversioned, but the llvm
-	# tools may be versioned (llvm-readelf-17) depending on branch. Plain
-	# LLVM=1 keeps CC=clang; every tool is resolved explicitly on the make
-	# command line (command-line assignments always win).
-	make ARCH="$_carch" LLVM=1 \
-		AR="$(_pick_tool llvm-ar llvm-ar-17)" \
-		NM="$(_pick_tool llvm-nm llvm-nm-17)" \
-		OBJCOPY="$(_pick_tool llvm-objcopy llvm-objcopy-17)" \
-		OBJDUMP="$(_pick_tool llvm-objdump llvm-objdump-17)" \
-		READELF="$(_pick_tool llvm-readelf llvm-readelf-17)" \
-		STRIP="$(_pick_tool llvm-strip llvm-strip-17)" \
-		HOSTAR="$(_pick_tool llvm-ar llvm-ar-17)" \
-		LD="$(_pick_tool ld.lld ld.lld-17)" \
+	# Alpine edge's "llvm" and "lld" metapackages ship unversioned binaries
+	# (/usr/bin/llvm-readelf, /usr/bin/ld.lld); plain LLVM=1 finds them.
+	# Overrides are added only for tools that actually resolve, so an
+	# empty assignment can never clobber the kernel's default.
+	local MAKE_TOOLS=""
+	for _t in AR:llvm-ar NM:llvm-nm OBJCOPY:llvm-objcopy \
+	          OBJDUMP:llvm-objdump READELF:llvm-readelf \
+	          STRIP:llvm-strip HOSTAR:llvm-ar; do
+		_b="$(command -v "${_t#*:}")" && MAKE_TOOLS="$MAKE_TOOLS ${_t%%:*}=$_b"
+	done
+	_b="$(command -v ld.lld)" && MAKE_TOOLS="$MAKE_TOOLS LD=$_b"
+
+	make ARCH="$_carch" LLVM=1 $MAKE_TOOLS \
 		KBUILD_BUILD_VERSION="$((pkgrel + 1))-$_flavor" \
 		Image.gz mediatek/mt6762g-xiaomi-dandelion.dtb
 }
