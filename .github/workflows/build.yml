@@ -237,7 +237,7 @@ jobs:
           if [ -f "$LOG" ]; then
             grep -B2 -A25 "unable to select" "$LOG" | head -60
             grep -iE "no such package|conflicts|required by|satisfies" "$LOG" | head -40
-            LINES=120 ./tools/report-failure.sh "$LOG"
+            GREPLINES=200 LINES=120 ./tools/report-failure.sh "$LOG"
           else
             echo "no pmbootstrap log found"
           fi

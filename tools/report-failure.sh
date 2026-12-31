@@ -17,7 +17,7 @@ if [ -z "$LOG" ] || [ ! -f "$LOG" ]; then
 	exit 0
 fi
 
-PAT='error:|Error [0-9]+|ERROR:|fatal error|No such file or directory|undefined reference|cannot find|not found|Permission denied|No space left|Killed|internal compiler error|segmentation fault|ld.lld: error|clang: error|make\[[0-9]+\]: \*\*\*'
+PAT='error:|Error [0-9]+|ERROR:|fatal error|No such file or directory|undefined reference|cannot find|not found|Permission denied|No space left|Killed|internal compiler error|segmentation fault|ld.lld: error|clang: error|make\[[0-9]+\]: \*\*\*|unable to select|no such package|conflicts with|required by|satisfies constraint|Could not'
 
 echo "===== $LOG ====="
 echo "----- error-ish lines -----"
