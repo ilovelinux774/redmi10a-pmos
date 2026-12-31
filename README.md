@@ -345,6 +345,23 @@ telnet to `.1` is refused, check `ip addr` for `.1` on your own box first.
 Both `.1` (phone) and the host address answering ping at the same time is the
 smoking gun of a half-wrong assignment.
 
+### Escape hatch hierarchy (power button / watchdog)
+
+| hold / state | what fires | why |
+| --- | --- | --- |
+| power held ≥ 5 s (alive system) | initramfs monitor: clean `reboot -f` | WDT warm reset, **ramoops evidence kept** |
+| power held ≥ 8 s (any state) | PMIC hardware long-press reset (MT6357 `LP_ONEKEY`, TD=0) | resets the board even with a hung kernel; power cycle, ramoops lost |
+| kernel hung ≥ 30 s | `/init` pets `/dev/watchdog0`; uniLoader arms RGU for 30 s at boot | SoC self-reset → LK key window reachable |
+| `reboot` from the shell | mtk_wdt restart handler | warm reset, proven on device |
+| `poweroff` | **not implemented** | mainline has no MT6357 `pm_power_off`; vendor power-off goes through preloader cooperation (parked research) |
+
+The 8 s PMIC reset required a DTS fix: `mtk-pmic-keys` defaults to
+`LP_DISABLE` and *clears* the PMIC reset-enable bits at probe, so holding the
+button did nothing in earlier images. `kernel/build-kernel.sh` now appends
+`mediatek,long-press-mode = <1>` + `power-off-time-sec = <0>` to the main DTS
+(mirrors stock 4.19 `KPD_PMIC_LPRST_TD=0` + ONEKEY_REBOOT, and meowchik69's
+`mt6765-dandelion-powerkey-8s-reset.dtsi`).
+
 Porting history on the porter's side: the dandelion is not their first
 mainline bring-up — see the repo owner's j4primelte work, where both the
 armv7l and arm64 downstream kernels (3.18) were built and booted pmOS

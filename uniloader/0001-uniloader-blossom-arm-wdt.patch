@@ -1,0 +1,63 @@
+diff --git a/board/xiaomi/board-blossom.c b/board/xiaomi/board-blossom.c
+index 7d16f15..2965715 100644
+--- a/board/xiaomi/board-blossom.c
++++ b/board/xiaomi/board-blossom.c
+@@ -22,13 +22,23 @@
+ #define UART_LSR_DR 	0x01 	/* Data ready */
+ #define UART_LSR_THRE 	0x20 	/* TX holding register empty */
+ 
++/* TOP_RGU watchdog (register encodings mirror the kernel mtk_wdt driver). */
++#define TOP_RGU_BASE	0x10007000
++#define WDT_MODE	0x00
++#define WDT_MODE_KEY	0x22000000
++#define WDT_MODE_EN	0x1
++#define WDT_LENGTH	0x04
++#define WDT_LENGTH_KEY	0x8
++#define WDT_RESTART	0x08
++#define WDT_RESTART_KEY	0x1971
++
+ #ifdef CONFIG_EARLYCON
+ void uart_putc(char ch)
+ {
+ 	while (!(readl((void *)(UART_BASE + UART_LSR_BASE)) & UART_LSR_THRE))
+ 		;
+ 
+-	writel(ch, (void *)UART_BASE);
++	writel(ch, (void *)(UART_BASE));
+ }
+ 
+ void uart_puts(const char *s)
+@@ -40,6 +50,23 @@ void uart_puts(const char *s)
+ }
+ #endif
+ 
++/*
++ * Arm the RGU watchdog for ~30 s so a hang inside uniLoader, kernel
++ * decompression or early kernel init self-resets instead of freezing
++ * forever. The kernel's watchdog core keeps it running
++ * (CONFIG_WATCHDOG_HANDLE_BOOT_ENABLED=y) and the debug initramfs opens
++ * /dev/watchdog0 and pets it afterwards.
++ * WDT_LENGTH = (seconds << 11) | KEY (one timeout bit = 2048 32 kHz ticks),
++ * WDT_RESTART = 0x1971, WDT_MODE = KEY | EN.
++ */
++static int blossom_wdt_arm(void)
++{
++	writel((30 << 11) | WDT_LENGTH_KEY, (void *)(TOP_RGU_BASE + WDT_LENGTH));
++	writel(WDT_RESTART_KEY, (void *)(TOP_RGU_BASE + WDT_RESTART));
++	writel(WDT_MODE_KEY | WDT_MODE_EN, (void *)(TOP_RGU_BASE + WDT_MODE));
++	return 0;
++}
++
+ static struct video_info blossom_fb = {
+ 	.format = FB_FORMAT_ARGB8888,
+ 	.width = 736,
+@@ -55,6 +82,9 @@ static const struct device blossom_devices[] = {
+ 
+ struct board_data board_ops = {
+ 	.name = "xiaomi-blossom",
++	.ops = {
++		.early_init = blossom_wdt_arm,
++	},
+ 	.devices = blossom_devices,
+ 	.num_devices = ARRAY_SIZE(blossom_devices),
+ 	.quirks = 0

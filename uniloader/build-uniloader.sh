@@ -12,6 +12,9 @@
 set -euo pipefail
 
 UNILOADER_REPO="${UNILOADER_REPO:-https://github.com/ivoszbg/uniLoader}"
+# Pinned so our WDT-arming patch always applies deterministically.
+UNILOADER_COMMIT="${UNILOADER_COMMIT:-ebfce2a040b120ff16d232f30978816c8c9c1317}"
+PATCH_FILE="$WORKDIR/uniloader/0001-uniloader-blossom-arm-wdt.patch"
 WORKDIR="${WORKDIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 OUT="${OUT:-$WORKDIR/out}"
 UNILOADER_SRC="${UNILOADER_SRC:-$WORKDIR/uniLoader}"
@@ -29,9 +32,24 @@ for f in Image mt6762g-xiaomi-dandelion.dtb initramfs.cpio.gz; do
 	[ -f "$OUT/$f" ] || { echo "ERROR: missing build artifact $OUT/$f" >&2; exit 1; }
 done
 
-echo "[uniloader] fetching $UNILOADER_REPO"
+echo "[uniloader] fetching $UNILOADER_REPO @ $UNILOADER_COMMIT"
 if [ ! -d "$UNILOADER_SRC/.git" ]; then
 	git clone --depth 1 "$UNILOADER_REPO" "$UNILOADER_SRC"
+fi
+git -C "$UNILOADER_SRC" fetch --depth 1 origin "$UNILOADER_COMMIT" >/dev/null 2>&1
+git -C "$UNILOADER_SRC" checkout -q --detach FETCH_HEAD
+ACTUAL="$(git -C "$UNILOADER_SRC" rev-parse HEAD)"
+if [ "$ACTUAL" != "$UNILOADER_COMMIT" ]; then
+	echo "ERROR: checked out $ACTUAL, expected $UNILOADER_COMMIT" >&2
+	exit 1
+fi
+
+echo "[uniloader] applying WDT-arming patch"
+if git -C "$UNILOADER_SRC" apply --check "$PATCH_FILE" 2>/dev/null; then
+	git -C "$UNILOADER_SRC" apply "$PATCH_FILE"
+	echo "[uniloader] patch applied (blossom early_init arms RGU watchdog)"
+else
+	echo "[uniloader] patch does not apply cleanly (already applied?) - continuing"
 fi
 
 echo "[uniloader] installing blobs"

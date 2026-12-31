@@ -63,6 +63,51 @@ else
 	msg "busybox has no watchdog applet -- self-rescue not armed"
 fi
 
+# ---------------------------------------------------------------------------
+# Power-key monitor: hold the power button >= 5 s for a *clean* reboot
+# (reboot syscall -> WDT warm reset, ramoops evidence preserved).
+# The PMIC hardware long-press reset (armed via DTB: LP_ONEKEY, 8 s) is the
+# backstop for a hung kernel -- it power-cycles the board but loses ramoops.
+# This daemon only covers an alive userspace: it fires BEFORE the PMIC's 8 s
+# when the system is healthy, and never when the kernel is dead.
+# ---------------------------------------------------------------------------
+(
+	PK=/dev/input/event1	# mtk-pmic-keys (power key)
+	n=0
+	while [ "$n" -lt 30 ]; do
+		[ -e "$PK" ] && break
+		sleep 2
+		n=$((n + 1))
+	done
+	if [ -e "$PK" ]; then
+		msg "powerkey monitor: hold power >= 5 s = clean reboot (PMIC hard-reset at 8 s)"
+		T0=""
+		while true; do
+			# One 24-byte input_event; hexdump as two little-endian u32:
+			# down = "0074000100000001" (EV_KEY|KEY_POWER|value=1),
+			# up   = "0074000100000000".
+			E=$(timeout 1 dd if="$PK" bs=24 count=1 2>/dev/null | \
+				hexdump -v -e '2/4 "%08x"')
+			case "$E" in
+				0074000100000001) [ -z "$T0" ] && \
+					T0=$(cut -d. -f1 /proc/uptime) ;;
+				0074000100000000) T0="" ;;
+			esac
+			if [ -n "$T0" ]; then
+				NOW=$(cut -d. -f1 /proc/uptime)
+				if [ $((NOW - T0)) -ge 5 ]; then
+					msg "powerkey: held 5 s -- clean reboot (ramoops kept)"
+					sync
+					sleep 1
+					reboot -f
+				fi
+			fi
+		done
+	else
+		msg "powerkey monitor: $PK not found (mtk-pmic-keys not probed?)"
+	fi
+) &
+
 clear 2>/dev/null
 [ -r /etc/banner ] && $BB cat /etc/banner
 msg ""

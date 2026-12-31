@@ -81,6 +81,31 @@ cp "$PATCH_SRC/drivers/panel/panel-novatek-nt36525b-dijing.c" \
 cp "$PATCH_SRC/drivers/touchscreen/novatek-nt36525-spi.c" \
    "$KERNEL_SRC/drivers/input/touchscreen/"
 
+# ---------------------------------------------------------------------------
+# Arm the MT6357 power-key hardware long-press reset (8 s, power key only).
+#
+# mtk-pmic-keys defaults to LP_DISABLE: at probe it CLEARS the PMIC
+# PWRKEY_RST_EN bits, so without these properties holding the power button
+# does nothing even with a hung kernel (BROM/mtkclient is the only escape).
+# Values mirror stock 4.19 KPD config (ONEKEY_REBOOT + RST_TD=0 -> 8 s) and
+# meowchik69's mt6765-dandelion-powerkey-8s-reset.dtsi documents the same
+# mapping. Appending to the main dts means the headless dts (which includes
+# it) inherits the properties too.
+# ---------------------------------------------------------------------------
+cat >> "$KERNEL_SRC/arch/arm64/boot/dts/mediatek/mt6762g-xiaomi-dandelion.dts" <<'EOF'
+
+// PMIC power-key hardware long-press reset: armed at mtk-pmic-keys probe,
+// resets the whole board in hardware even with a hung kernel.
+// mediatek,long-press-mode: 1 = LP_ONEKEY (power key only)
+// power-off-time-sec: raw 2-bit PWRKEY_RST_TD encoding, 0 = 8 s
+&mt6357_pmic {
+	keys {
+		mediatek,long-press-mode = <1>;
+		power-off-time-sec = <0>;
+	};
+};
+EOF
+
 echo "[kernel] configuring ($OUT_DIR)"
 mkdir -p "$OUT_DIR"
 cp "$PATCH_SRC/configs/dandelion-linux.config" "$OUT_DIR/.config"
