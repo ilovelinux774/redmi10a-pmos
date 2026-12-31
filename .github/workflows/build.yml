@@ -185,9 +185,9 @@ jobs:
           # pip only ships up to pmbootstrap 2.1.0, but the v24.06 pmaports
           # branch demands >= 2.3.2 (instant exit 1 otherwise). Install 2.3.3
           # from git instead (upstream, github mirror as fallback).
-          pip3 install --user "git+https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git@2.3.3" 2>/dev/null \
-            || pip3 install --user "git+https://github.com/external-mirrors/pmbootstrap.git@2.3.3" 2>/dev/null \
-            || pip3 install --break-system-packages --user "git+https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git@2.3.3"
+          pip3 install --user "git+https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git@3.13.1" 2>/dev/null \
+            || pip3 install --user "git+https://github.com/external-mirrors/pmbootstrap.git@3.13.1" 2>/dev/null \
+            || pip3 install --break-system-packages --user "git+https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git@3.13.1"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Seed pmbootstrap config (non-interactive, no init prompts)
@@ -205,14 +205,13 @@ jobs:
 
       - name: Clone pmaports and overlay the blossom packages
         run: |
-          # Pair pmbootstrap 2.3.3 with the v24.06 stable branch. gitlab is
-          # primary; the GitHub mirror is the fallback (gitlab has throttled
-          # this runner before -- exit 128). channels.cfg is committed in
-          # this repo, so no origin/master fetch is needed at all.
+          # Edge (main): Alpine edge is the only channel publishing cross
+          # toolchains (gcc-aarch64 -- absent from all stable branches).
+          # gitlab primary, GitHub mirror fallback (gitlab throttled us).
           WORK="$HOME/.local/var/pmbootstrap"
-          git clone --depth 1 -b v24.06 https://gitlab.postmarketos.org/postmarketOS/pmaports.git \
+          git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmaports.git \
             "$WORK/cache_git/pmaports" \
-          || git clone --depth 1 -b v24.06 https://github.com/external-mirrors/pmaports \
+          || git clone --depth 1 https://github.com/external-mirrors/pmaports \
             "$WORK/cache_git/pmaports"
           cp -r pmaports/dandelion/* "$WORK/cache_git/pmaports/device/testing/"
 

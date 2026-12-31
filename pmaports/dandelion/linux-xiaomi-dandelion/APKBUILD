@@ -15,7 +15,7 @@ _carch="arm64"
 _flavor="xiaomi-dandelion"
 url="https://kernel.org"
 license="GPL-2.0-only"
-options="!strip !check !tracedeps pmb:cross-native pmb:kconfigcheck"
+options="!strip !check !tracedeps pmb:cross-native pmb:kconfigcheck-community"
 
 _kcommit="61713405aa5bfda97fad57d6f1aed003fad2ea2b"
 _mcommit="604a28b0e52f1f34c6182c6005cf7f0162c94095"
