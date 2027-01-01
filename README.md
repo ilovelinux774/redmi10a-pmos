@@ -345,6 +345,23 @@ telnet to `.1` is refused, check `ip addr` for `.1` on your own box first.
 Both `.1` (phone) and the host address answering ping at the same time is the
 smoking gun of a half-wrong assignment.
 
+## pmOS debug-shell-only image (boot-pmos-debug.img)
+
+Same uniLoader envelope as the debug images, but the ramdisk is the
+**pmOS initramfs** (postmarketos-mkinitfs) instead of our hand-rolled one,
+paired with the packaged pmOS kernel (`linux-xiaomi-dandelion-7.3.8`) and
+the **headless DTB** (display off, earlycon + ttyS0 alive). No rootfs is
+involved: the initramfs usb-network feature serves its own telnet debug
+shell on `172.16.42.1:23` and stays there forever — a pure data-collection
+environment running pmOS userspace against our kernel. Built by the
+`build-pmos` CI job (needs the debug build for the headless DTB).
+
+Note: this image does *not* pet the watchdog (that logic lives in our
+debug initramfs). The uniLoader-armed 30 s RGU watchdog is adopted and
+auto-pinged by the kernel core (`WATCHDOG_HANDLE_BOOT_ENABLED=y`), panics
+reboot after 5 s (`panic=5`), and the 8 s PMIC power-key hard reset is
+armed via the DTS merge — so the usual escapes remain.
+
 ### Escape hatch hierarchy (power button / watchdog)
 
 | hold / state | what fires | why |
