@@ -10,23 +10,28 @@ set -uo pipefail
 LOG="${1:-}"
 LINES="${LINES:-40}"
 GREPLINES="${GREPLINES:-120}"
-MAXCHARS="${MAXCHARS:-60000}"
+MAXCHARS="${MAXCHARS:-3800}"
 
 if [ -z "$LOG" ] || [ ! -f "$LOG" ]; then
 	echo "::error::no log file to report ($LOG)"
 	exit 0
 fi
 
-PAT='error:|Error [0-9]+|ERROR:|fatal error|No such file or directory|undefined reference|cannot find|not found|Permission denied|No space left|Killed|internal compiler error|segmentation fault|ld.lld: error|clang: error|make\[[0-9]+\]: \*\*\*|unable to select|no such package|conflicts with|required by|satisfies constraint|Could not'
+# GitHub caps annotation messages at 4 KB (the API silently truncates).
+# "WARNING: opening .../APKINDEX.tar.gz" lines repeat hundreds of times in a
+# normal pmbootstrap log and once flooded the entire 4 KB budget, pushing the
+# actual error out of the annotation -- filter that noise and keep the
+# budget small enough to survive truncation.
+PAT='error:|Error [0-9]+|ERROR:|fatal error|No such file or directory|undefined reference|cannot find|not found|Permission denied|No space left|Killed|internal compiler error|segmentation fault|ld.lld: error|clang: error|make\[[0-9]+\]: \*\*\*|unable to select|no such package|conflicts with|required by|satisfies constraint|Could not|Traceback'
 
 echo "===== $LOG ====="
 echo "----- error-ish lines -----"
-grep -nE "$PAT" "$LOG" | tail -n "$GREPLINES"
+grep -nE "$PAT" "$LOG" | grep -v "WARNING: opening" | tail -n "$GREPLINES"
 echo "----- tail -----"
 tail -n "$LINES" "$LOG"
 
 {
-	grep -nE "$PAT" "$LOG" | tail -n "$GREPLINES"
+	grep -nE "$PAT" "$LOG" | grep -v "WARNING: opening" | tail -n "$GREPLINES"
 	echo "===== tail ====="
 	tail -n "$LINES" "$LOG"
 } | python3 -c '

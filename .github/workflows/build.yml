@@ -258,22 +258,42 @@ jobs:
           # initfs machinery (pmb/chroot/initfs.py: bare `mkinitfs`), then
           # force the usb-network feature (telnet debug shell 172.16.42.1:23)
           # and regenerate.
-          yes | pmbootstrap chroot -r --add device-xiaomi-dandelion -- true
-          yes | pmbootstrap initfs build
+          #
+          # Diagnostics: ::warning:: lines become check-run annotations,
+          # readable via the REST API even where Actions log endpoints are
+          # blocked; on any failure we dump a short log.txt tail as
+          # ::error:: (annotations cap at 4 KB, keep it small).
+          dump_log() {
+            tail -n 12 "$WORK/log.txt" | sed -z 's/\n/%0A/g; s/\r/%0D/g'
+            echo ""
+          }
+          run_pm() {
+            echo "::warning::PMOS-EXTRACT: $*"
+            yes | pmbootstrap "$@" || {
+              echo "::error::PMOS-EXTRACT: pmbootstrap $* failed, log.txt tail:%0A$(dump_log)"
+              exit 1
+            }
+          }
+          run_pm chroot -r --add device-xiaomi-dandelion -- true
+          yes | pmbootstrap chroot -r -- sh -c '
+            ls /etc/deviceinfo && echo DEVICEINFO_OK || echo DEVICEINFO_MISSING
+            cat /usr/share/kernel/*/kernel.release 2>/dev/null || echo KERNEL_RELEASE_MISSING
+          ' || { echo "::error::PMOS-EXTRACT: probe failed:%0A$(dump_log)"; exit 1; }
+          run_pm initfs build
           yes | pmbootstrap chroot -r -- sh -c '
             set -e
             sed -i "s/^features=.*/features=\"base ext4 mmc usb usb-network\"/" /etc/mkinitfs/mkinitfs.conf
             cat /etc/mkinitfs/mkinitfs.conf
-            ls -la /usr/share/kernel/
             mkinitfs
             ls -la /boot/
-          '
+          ' || { echo "::error::PMOS-EXTRACT: feature-force/regeneration failed:%0A$(dump_log)"; exit 1; }
           INITRAMFS="$(find "$WORK/chroot_rootfs_aarch64/boot" -maxdepth 1 -type f -name 'initramfs-*' ! -name '*extra*' | head -n1)"
           if [ -z "$INITRAMFS" ]; then
             echo "::error::no pmOS initramfs in chroot_rootfs_aarch64/boot"
             ls -la "$WORK/chroot_rootfs_aarch64/boot" 2>/dev/null || true
             exit 1
           fi
+          echo "::warning::PMOS-EXTRACT: initramfs = $INITRAMFS"
           mkdir -p out
           cp "$INITRAMFS" out/initramfs-pmos.cpio.gz
           # Prove the telnet debug-shell bits made it into the archive
@@ -306,7 +326,7 @@ jobs:
           if [ -f "$LOG" ]; then
             grep -B2 -A25 "unable to select" "$LOG" | head -60
             grep -iE "no such package|conflicts|required by|satisfies" "$LOG" | head -40
-            GREPLINES=200 LINES=120 ./tools/report-failure.sh "$LOG"
+            GREPLINES=60 LINES=40 ./tools/report-failure.sh "$LOG"
           else
             echo "no pmbootstrap log found"
           fi
