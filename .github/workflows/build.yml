@@ -247,7 +247,7 @@ jobs:
           yes | pmbootstrap build firmware-xiaomi-dandelion --force
           yes | pmbootstrap build device-xiaomi-dandelion --force
 
-      - name: Extract pmOS initramfs (debug-shell-only: no rootfs involved)
+      - name: Extract pmOS initramfs (debug-shell-only build, no rootfs involved)
         run: |
           WORK="$HOME/.local/var/pmbootstrap"
           # The device package build installs kernel + mkinitfs into the
