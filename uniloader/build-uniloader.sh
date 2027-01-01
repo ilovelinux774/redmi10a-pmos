@@ -31,7 +31,7 @@ command -v aarch64-linux-gnu-gcc >/dev/null 2>&1 || {
 	exit 1
 }
 
-for f in Image "${DTB_OVERRIDE:-$OUT/mt6762g-xiaomi-dandelion.dtb}" \
+for f in "$OUT/Image" "${DTB_OVERRIDE:-$OUT/mt6762g-xiaomi-dandelion.dtb}" \
          "${RAMDISK_OVERRIDE:-$OUT/initramfs.cpio.gz}"; do
 	[ -f "$f" ] || { echo "ERROR: missing build artifact $f" >&2; exit 1; }
 done
@@ -65,7 +65,6 @@ cp "$OUT/Image" "$UNILOADER_SRC/blob/Image"
 # pmOS debug-shell image). Defaults to the debug initramfs.
 cp "${DTB_OVERRIDE:-$OUT/mt6762g-xiaomi-dandelion.dtb}" "$UNILOADER_SRC/blob/dtb"
 cp "${RAMDISK_OVERRIDE:-$OUT/initramfs.cpio.gz}" "$UNILOADER_SRC/blob/ramdisk"
-cp "$OUT/initramfs.cpio.gz" "$UNILOADER_SRC/blob/ramdisk"
 
 echo "[uniloader] blossom_defconfig"
 make -C "$UNILOADER_SRC" ARCH=aarch64 CROSS_COMPILE=aarch64-linux-gnu- blossom_defconfig
