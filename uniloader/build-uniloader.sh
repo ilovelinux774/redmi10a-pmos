@@ -31,8 +31,9 @@ command -v aarch64-linux-gnu-gcc >/dev/null 2>&1 || {
 	exit 1
 }
 
-for f in Image mt6762g-xiaomi-dandelion.dtb initramfs.cpio.gz; do
-	[ -f "$OUT/$f" ] || { echo "ERROR: missing build artifact $OUT/$f" >&2; exit 1; }
+for f in Image "${DTB_OVERRIDE:-$OUT/mt6762g-xiaomi-dandelion.dtb}" \
+         "${RAMDISK_OVERRIDE:-$OUT/initramfs.cpio.gz}"; do
+	[ -f "$f" ] || { echo "ERROR: missing build artifact $f" >&2; exit 1; }
 done
 
 echo "[uniloader] fetching $UNILOADER_REPO @ $UNILOADER_COMMIT"
@@ -60,7 +61,10 @@ mkdir -p "$UNILOADER_SRC/blob"
 cp "$OUT/Image" "$UNILOADER_SRC/blob/Image"
 # DTB_OVERRIDE: embed a different mainline DTB (e.g. the headless variant used
 # by the diagnostic image). Defaults to the standard one.
+# RAMDISK_OVERRIDE: embed a different ramdisk (e.g. the pmOS initramfs for the
+# pmOS debug-shell image). Defaults to the debug initramfs.
 cp "${DTB_OVERRIDE:-$OUT/mt6762g-xiaomi-dandelion.dtb}" "$UNILOADER_SRC/blob/dtb"
+cp "${RAMDISK_OVERRIDE:-$OUT/initramfs.cpio.gz}" "$UNILOADER_SRC/blob/ramdisk"
 cp "$OUT/initramfs.cpio.gz" "$UNILOADER_SRC/blob/ramdisk"
 
 echo "[uniloader] blossom_defconfig"

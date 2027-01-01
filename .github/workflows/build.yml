@@ -172,13 +172,21 @@ jobs:
             out/initramfs.cpio.gz
             out/Image.gz
             out/mt6762g-xiaomi-dandelion.dtb
+            out/mt6762g-xiaomi-dandelion-headless.dtb
           if-no-files-found: error
 
   build-pmos:
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+
+      - name: Download headless DTB (from the debug build job)
+        uses: actions/download-artifact@v4
+        with:
+          name: redmi10a-debug-bootimg
+          path: out
 
       - name: Install pmbootstrap
         run: |
@@ -239,6 +247,46 @@ jobs:
           yes | pmbootstrap build firmware-xiaomi-dandelion --force
           yes | pmbootstrap build device-xiaomi-dandelion --force
 
+      - name: Extract pmOS initramfs (debug-shell-only: no rootfs involved)
+        run: |
+          WORK="$HOME/.local/var/pmbootstrap"
+          # The device package build installs kernel + mkinitfs into the
+          # aarch64 buildroot, which generates /boot/initramfs. Make sure
+          # the usb-network feature (telnet debug shell on 172.16.42.1) is
+          # enabled and regenerate deterministically.
+          pmbootstrap chroot -b aarch64 -- sh -c '
+            apk add --quiet postmarketos-mkinitfs >/dev/null 2>&1 || true
+            sed -i "s/^features=.*/features=\"base ext4 mmc usb usb-network\"/" /etc/mkinitfs/mkinitfs.conf 2>/dev/null || true
+            KR="$(cat /usr/share/kernel/*/kernel.release | head -n1)"
+            echo "kernel.release: $KR"
+            mkinitfs -o /boot/initramfs-pmosdebug "$KR" 2>/dev/null || true
+            ls -la /boot/
+          ' || true
+          INITRAMFS="$(find "$WORK/chroot_buildroot_aarch64/boot" -maxdepth 1 -type f -name 'initramfs*' | head -n1)"
+          if [ -z "$INITRAMFS" ]; then
+            echo "::error::no pmOS initramfs found in the aarch64 buildroot /boot"
+            exit 1
+          fi
+          mkdir -p out
+          cp "$INITRAMFS" out/initramfs-pmos.cpio.gz
+          ls -l out/initramfs-pmos.cpio.gz
+
+      - name: Pack pmOS debug-shell-only boot image
+        run: |
+          # uniLoader embeds: mainline Image + HEADLESS DTB (display off,
+          # earlycon on) + the pmOS initramfs. Outer DTB is the dtbo-proof
+          # one from blobs/ (same shape as boot-debug-stockdtb.img).
+          DTB_OVERRIDE="$PWD/out/mt6762g-xiaomi-dandelion-headless.dtb" \
+          RAMDISK_OVERRIDE="$PWD/out/initramfs-pmos.cpio.gz" \
+          UNILOADER_GZ_OUT="$PWD/out/uniLoader-pmos.gz" \
+          ./uniloader/build-uniloader.sh 2>&1 | tee out/uniloader-pmos.log
+          CMDLINE="bootopt=64S3,32N2,64N2 buildvariant=user PMOS_NO_OUTPUT_REDIRECT PMOS_NOSPLASH" \
+          ./tools/make-bootimg.sh out/uniLoader-pmos.gz out/initramfs-pmos.cpio.gz \
+            blobs/dandelion-boot-backup.dtb out/boot-pmos-debug.img \
+            2>&1 | tee out/pack-pmos.log
+          python3 tools/bootimg.py verify --bootimg out/boot-pmos-debug.img
+          ls -l out/boot-pmos-debug.img
+
       - name: Report pmOS build failure
         if: failure()
         run: |
@@ -260,11 +308,15 @@ jobs:
             -exec cp {} out/pmos/ \;
           ls -l out/pmos
 
-      - name: Upload pmOS packages
+      - name: Upload pmOS packages + debug boot image
         uses: actions/upload-artifact@v4
         with:
           name: redmi10a-pmos-packages
-          path: out/pmos
+          path: |
+            out/pmos
+            out/boot-pmos-debug.img
+            out/initramfs-pmos.cpio.gz
+            out/uniLoader-pmos.gz
           if-no-files-found: error
 
   build-stock:
