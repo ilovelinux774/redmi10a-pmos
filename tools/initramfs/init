@@ -89,9 +89,9 @@ fi
 			E=$(timeout 1 dd if="$PK" bs=24 count=1 2>/dev/null | \
 				hexdump -v -e '2/4 "%08x"')
 			case "$E" in
-				0074000100000001) [ -z "$T0" ] && \
+				*0074000100000001) [ -z "$T0" ] && \
 					T0=$(cut -d. -f1 /proc/uptime) ;;
-				0074000100000000) T0="" ;;
+				*0074000100000000) T0="" ;;
 			esac
 			if [ -n "$T0" ]; then
 				NOW=$(cut -d. -f1 /proc/uptime)
