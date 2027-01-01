@@ -276,6 +276,16 @@ jobs:
           }
           run_pm chroot -r --add device-xiaomi-dandelion -- true
           yes | pmbootstrap chroot -r -- sh -c '
+            echo "=== which linux pkg is installed:"
+            apk info -v 2>/dev/null | grep -E "^linux-" || echo none
+            echo "=== /boot/ contents:"
+            ls -la /boot/ 2>/dev/null | head -n 20 || echo "no /boot"
+            echo "=== dtbs trees:"
+            find /boot/dtbs* /usr/share/dtb -type f 2>/dev/null | head -n 20 || true
+            echo "=== linux apk own-file list (boot only):"
+            apk info -L linux-xiaomi-dandelion 2>/dev/null | grep -E "boot/" | head -n 20
+          ' 2>&1 | sed 's/^/::warning::PMOS-PROBE: /' || true
+          yes | pmbootstrap chroot -r -- sh -c '
             ls /etc/deviceinfo && echo DEVICEINFO_OK || echo DEVICEINFO_MISSING
             cat /usr/share/kernel/*/kernel.release 2>/dev/null || echo KERNEL_RELEASE_MISSING
           ' || { echo "::error::PMOS-EXTRACT: probe failed:%0A$(dump_log)"; exit 1; }
