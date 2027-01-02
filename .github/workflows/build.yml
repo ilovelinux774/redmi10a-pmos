@@ -334,9 +334,9 @@ jobs:
             grep -H "generate_bootimg" /usr/share/deviceinfo/deviceinfo /etc/deviceinfo 2>/dev/null || true
             echo FLIP_DONE
           ' || { echo "::error::PMOS-EXTRACT: generate_bootimg flip failed:%0A$(dump_log)"; exit 1; }
-          # Probe: output must go through a FILE (/mnt/pmbootstrap == work
-          # dir mount); pmbootstrap routes chroot stdout to log.txt in CI,
-          # so stdout-based probes never reach the annotations.
+          # Probe: write inside the chroot FS, read from the host (the
+          # /mnt/pmbootstrap work-dir mount only exists in the native
+          # chroot, so file-routing through it never produced output).
           yes | pmbootstrap chroot -r -- sh -c '
             {
               echo "=== linux pkgs installed:"
@@ -347,13 +347,21 @@ jobs:
               find /boot/dtbs* /usr/share/dtb -type f 2>/dev/null | head -n 15 || echo "none"
               echo "=== linux apk boot files:"
               apk info -L linux-xiaomi-dandelion 2>/dev/null | grep -E "boot/" | head -n 15 || echo "none"
-            } > /mnt/pmbootstrap/probe.txt 2>&1
+            } > /tmp/probe.txt 2>&1
           ' || true
-          if [ -s "$WORK/probe.txt" ]; then
-            echo "::warning::ROOTFS-PROBE:%0A$(head -c 3000 "$WORK/probe.txt" | sed -z 's/\n/%0A/g')"
+          if [ -s "$WORK/chroot_rootfs_aarch64/tmp/probe.txt" ]; then
+            echo "::warning::ROOTFS-PROBE:%0A$(head -c 3000 "$WORK/chroot_rootfs_aarch64/tmp/probe.txt" | sed -z 's/\n/%0A/g')"
           else
             echo "::warning::ROOTFS-PROBE: no output (probe did not run)"
           fi
+          # boot-deploy searches for the device DTB even with
+          # generate_bootimg=false (it stages /boot for other hooks too).
+          # Satisfy it: plant the compiled mainline DTB (headless variant)
+          # at the exact path it globs for.
+          mkdir -p "$WORK/chroot_rootfs_aarch64/boot/dtbs/mediatek"
+          cp out/mt6762g-xiaomi-dandelion-headless.dtb \
+            "$WORK/chroot_rootfs_aarch64/boot/dtbs/mediatek/mt6762g-xiaomi-dandelion.dtb"
+          ls -la "$WORK/chroot_rootfs_aarch64/boot/dtbs/mediatek/"
           yes | pmbootstrap chroot -r -- sh -c '
             ls /etc/deviceinfo && echo DEVICEINFO_OK || echo DEVICEINFO_MISSING
             cat /usr/share/kernel/*/kernel.release 2>/dev/null || echo KERNEL_RELEASE_MISSING
