@@ -323,11 +323,16 @@ jobs:
           # is true -- and aborts mkinitfs hunting for /boot/dtbs. This
           # rung packs its own boot.img (uniLoader envelope) and only needs
           # the initramfs, so disable the boot.img assembly in the rootfs
-          # chroot. (Why the kernel apk's DTBs are not visible to
-          # boot-deploy is probed below and stays on the record.)
+          # chroot. Patch whichever deviceinfo path exists: modern pmaports
+          # use /usr/share/deviceinfo/deviceinfo (older: /etc/deviceinfo).
+          # (Why the kernel apk's DTBs are not visible to boot-deploy is
+          # probed below and stays on the record.)
           yes | pmbootstrap chroot -r -- sh -c '
-            sed -i "s/^deviceinfo_generate_bootimg=.*/deviceinfo_generate_bootimg=\"false\"/" /etc/deviceinfo
-            grep -n "generate_bootimg" /etc/deviceinfo
+            for F in /usr/share/deviceinfo/deviceinfo /etc/deviceinfo; do
+              [ -f "$F" ] && sed -i "s/^deviceinfo_generate_bootimg=.*/deviceinfo_generate_bootimg=\"false\"/" "$F"
+            done
+            grep -H "generate_bootimg" /usr/share/deviceinfo/deviceinfo /etc/deviceinfo 2>/dev/null || true
+            echo FLIP_DONE
           ' || { echo "::error::PMOS-EXTRACT: generate_bootimg flip failed:%0A$(dump_log)"; exit 1; }
           # Probe: output must go through a FILE (/mnt/pmbootstrap == work
           # dir mount); pmbootstrap routes chroot stdout to log.txt in CI,
