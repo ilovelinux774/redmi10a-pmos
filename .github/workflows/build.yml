@@ -319,16 +319,36 @@ jobs:
             }
           }
           run_pm chroot -r --add device-xiaomi-dandelion -- true
+          # boot-deploy assembles boot.img when deviceinfo_generate_bootimg
+          # is true -- and aborts mkinitfs hunting for /boot/dtbs. This
+          # rung packs its own boot.img (uniLoader envelope) and only needs
+          # the initramfs, so disable the boot.img assembly in the rootfs
+          # chroot. (Why the kernel apk's DTBs are not visible to
+          # boot-deploy is probed below and stays on the record.)
           yes | pmbootstrap chroot -r -- sh -c '
-            echo "=== which linux pkg is installed:"
-            apk info -v 2>/dev/null | grep -E "^linux-" || echo none
-            echo "=== /boot/ contents:"
-            ls -la /boot/ 2>/dev/null | head -n 20 || echo "no /boot"
-            echo "=== dtbs trees:"
-            find /boot/dtbs* /usr/share/dtb -type f 2>/dev/null | head -n 20 || true
-            echo "=== linux apk own-file list (boot only):"
-            apk info -L linux-xiaomi-dandelion 2>/dev/null | grep -E "boot/" | head -n 20
-          ' 2>&1 | sed 's/^/::warning::PMOS-PROBE: /' || true
+            sed -i "s/^deviceinfo_generate_bootimg=.*/deviceinfo_generate_bootimg=\"false\"/" /etc/deviceinfo
+            grep -n "generate_bootimg" /etc/deviceinfo
+          ' || { echo "::error::PMOS-EXTRACT: generate_bootimg flip failed:%0A$(dump_log)"; exit 1; }
+          # Probe: output must go through a FILE (/mnt/pmbootstrap == work
+          # dir mount); pmbootstrap routes chroot stdout to log.txt in CI,
+          # so stdout-based probes never reach the annotations.
+          yes | pmbootstrap chroot -r -- sh -c '
+            {
+              echo "=== linux pkgs installed:"
+              apk info -v 2>/dev/null | grep -E "^linux-" || echo none
+              echo "=== /boot/:"
+              ls -la /boot/ 2>/dev/null | head -n 15 || echo "no /boot"
+              echo "=== dtbs trees:"
+              find /boot/dtbs* /usr/share/dtb -type f 2>/dev/null | head -n 15 || echo "none"
+              echo "=== linux apk boot files:"
+              apk info -L linux-xiaomi-dandelion 2>/dev/null | grep -E "boot/" | head -n 15 || echo "none"
+            } > /mnt/pmbootstrap/probe.txt 2>&1
+          ' || true
+          if [ -s "$WORK/probe.txt" ]; then
+            echo "::warning::ROOTFS-PROBE:%0A$(head -c 3000 "$WORK/probe.txt" | sed -z 's/\n/%0A/g')"
+          else
+            echo "::warning::ROOTFS-PROBE: no output (probe did not run)"
+          fi
           yes | pmbootstrap chroot -r -- sh -c '
             ls /etc/deviceinfo && echo DEVICEINFO_OK || echo DEVICEINFO_MISSING
             cat /usr/share/kernel/*/kernel.release 2>/dev/null || echo KERNEL_RELEASE_MISSING
