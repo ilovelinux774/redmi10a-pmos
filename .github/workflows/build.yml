@@ -364,13 +364,28 @@ jobs:
             cat /usr/share/kernel/*/kernel.release 2>/dev/null || echo KERNEL_RELEASE_MISSING
           ' || { echo "::error::PMOS-EXTRACT: probe failed:%0A$(dump_log)"; exit 1; }
           run_pm initfs build
+          # Force the usb-network feature (telnet debug shell) and
+          # regenerate. mkinitfs output MUST be routed through a chroot-FS
+          # file: chroot stdout goes to pmbootstrap stdout, which is not
+          # readable from CI annotations.
           yes | pmbootstrap chroot -r -- sh -c '
-            set -e
-            sed -i "s/^features=.*/features=\"base ext4 mmc usb usb-network\"/" /etc/mkinitfs/mkinitfs.conf
-            cat /etc/mkinitfs/mkinitfs.conf
-            mkinitfs
-            ls -la /boot/
-          ' || { echo "::error::PMOS-EXTRACT: feature-force/regeneration failed:%0A$(dump_log)"; exit 1; }
+            {
+              sed -i "s/^features=.*/features=\"base ext4 mmc usb usb-network\"/" /etc/mkinitfs/mkinitfs.conf
+              echo "=== conf:"; cat /etc/mkinitfs/mkinitfs.conf
+              echo "=== features dirs:"; ls /usr/share/mkinitfs/features.d/ 2>/dev/null || true
+              echo "=== mkinitfs run:"
+              mkinitfs
+              echo "mkinitfs_rc=$?"
+              echo "=== /boot/:"; ls -la /boot/
+            } > /tmp/ff.txt 2>&1
+          ' || true
+          FF="$WORK/chroot_rootfs_xiaomi-dandelion/tmp/ff.txt"
+          if [ -s "$FF" ] && grep -q "mkinitfs_rc=0" "$FF"; then
+            echo "::warning::FEATURE-FORCE OK:%0A$(head -c 1500 "$FF" | sed -z 's/\n/%0A/g')"
+          else
+            echo "::error::FEATURE-FORCE FAILED:%0A$(head -c 3000 "$FF" 2>/dev/null | sed -z 's/\n/%0A/g')"
+            exit 1
+          fi
           INITRAMFS="$(find "$WORK/chroot_rootfs_xiaomi-dandelion/boot" -maxdepth 1 -type f -name 'initramfs-*' ! -name '*extra*' | head -n1)"
           if [ -z "$INITRAMFS" ]; then
             echo "::error::no pmOS initramfs in chroot_rootfs_xiaomi-dandelion/boot"
