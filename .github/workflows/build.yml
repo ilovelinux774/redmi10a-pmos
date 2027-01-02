@@ -235,6 +235,50 @@ jobs:
           echo 9 > "$WORK/version"
           cp -r pmaports/dandelion/* "$WORK/cache_git/pmaports/device/testing/"
 
+      - name: Pre-seed kernel distfiles (codeload-429 defense)
+        uses: actions/cache@v4
+        with:
+          # abuild honors pre-seeded distfiles: if the file exists with the
+          # right sha512, fetch is skipped. Codeload 429'd us twice on the
+          # 276 MB haretic tarball (fresh ephemeral runner = fresh download
+          # every run); cache + retry loop breaks that cycle.
+          key: pmos-distfiles-61713405-604a28b0
+          path: ~/.local/var/pmbootstrap/cache_distfiles
+      - name: Fetch kernel distfiles (retry loop)
+        run: |
+          WORK="$HOME/.local/var/pmbootstrap"
+          AB="pmaports/dandelion/linux-xiaomi-dandelion/APKBUILD"
+          mkdir -p "$WORK/cache_distfiles"
+          # sha512 of each distfile, straight from the APKBUILD (guards
+          # against a partial file ever being cached by actions/cache).
+          fetch() {
+            OUT="$WORK/cache_distfiles/$1"
+            URL="$2"
+            SUM="$(awk -v f="$1" '$2 == f {print $1}' "$AB")"
+            if [ -n "$SUM" ] && echo "$SUM  $OUT" | sha512sum -c --quiet - 2>/dev/null; then
+              echo "$1 already cached + checksum OK"
+              return 0
+            fi
+            for i in 1 2 3 4 5 6; do
+              if curl -fL -C - --connect-timeout 30 -o "$OUT" "$URL" \
+                 && [ -n "$SUM" ] && echo "$SUM  $OUT" | sha512sum -c --quiet - 2>/dev/null; then
+                echo "fetched $1 (attempt $i), checksum OK"
+                return 0
+              fi
+              echo "::warning::distfile attempt $i failed for $1, cooling down"
+              rm -f "$OUT"   # codeload may not honor resume; retry from 0
+              sleep $((120 * i))
+            done
+            echo "::error::distfile fetch kept failing: $1"
+            exit 1
+          }
+          fetch linux-xiaomi-dandelion-61713405aa5bfda97fad57d6f1aed003fad2ea2b.tar.gz \
+            "https://codeload.github.com/haretic/android-kernel-mt6765-rabbitr1/tar.gz/61713405aa5bfda97fad57d6f1aed003fad2ea2b"
+          fetch linux-dandelion-mainline-604a28b0e52f1f34c6182c6005cf7f0162c94095.tar.gz \
+            "https://codeload.github.com/meowchik69/linux-dandelion-mainline/tar.gz/604a28b0e52f1f34c6182c6005cf7f0162c94095"
+          ls -la "$WORK/cache_distfiles"
+        timeout-minutes: 45
+
       - name: Build kernel package (7.3.8 graft, cross)
         run: |
           # yes | answers the non-TTY work-dir migration prompts (CI has no tty;
