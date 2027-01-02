@@ -386,7 +386,10 @@ jobs:
             echo "::error::FEATURE-FORCE FAILED:%0A$(head -c 3000 "$FF" 2>/dev/null | sed -z 's/\n/%0A/g')"
             exit 1
           fi
-          INITRAMFS="$(find "$WORK/chroot_rootfs_xiaomi-dandelion/boot" -maxdepth 1 -type f -name 'initramfs-*' ! -name '*extra*' | head -n1)"
+          # mkinitfs 2.x outputs /boot/initramfs (bare, no flavor suffix)
+          # -- the old 'initramfs-*' pattern missed it (annotation-verified
+          # in run 53350471306 despite mkinitfs_rc=0).
+          INITRAMFS="$(find "$WORK/chroot_rootfs_xiaomi-dandelion/boot" -maxdepth 1 -type f -name 'initramfs*' ! -name '*extra*' | head -n1)"
           if [ -z "$INITRAMFS" ]; then
             echo "::error::no pmOS initramfs in chroot_rootfs_xiaomi-dandelion/boot"
             ls -la "$WORK/chroot_rootfs_xiaomi-dandelion/boot" 2>/dev/null || true
@@ -395,8 +398,17 @@ jobs:
           echo "::warning::PMOS-EXTRACT: initramfs = $INITRAMFS"
           mkdir -p out
           cp "$INITRAMFS" out/initramfs-pmos.cpio.gz
-          # Prove the telnet debug-shell bits made it into the archive
-          gzip -dc out/initramfs-pmos.cpio.gz | cpio -t 2>/dev/null | \
+          # Prove the telnet debug-shell bits made it into the archive.
+          # mkinitfs 2.x defaults to zstd (kernel has CONFIG_RD_ZSTD=y);
+          # detect the compression by magic.
+          M="$(head -c 4 out/initramfs-pmos.cpio.gz | od -An -tx1 | tr -d ' \n')"
+          case "$M" in
+            1f8b*) DECOMP="gzip -dc" ;;
+            28b52f*) DECOMP="zstd -dc" ;;
+            *) DECOMP="cat" ;;
+          esac
+          echo "::warning::INITRAMFS magic=$M decomp=$DECOMP"
+          $DECOMP out/initramfs-pmos.cpio.gz | cpio -t 2>/dev/null | \
             grep -E "telnet|usb" | head -n 8 || true
           ls -l out/initramfs-pmos.cpio.gz
 
