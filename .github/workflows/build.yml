@@ -354,14 +354,11 @@ jobs:
           else
             echo "::warning::ROOTFS-PROBE: no output (probe did not run)"
           fi
-          # boot-deploy searches for the device DTB even with
-          # generate_bootimg=false (it stages /boot for other hooks too).
-          # Satisfy it: plant the compiled mainline DTB (headless variant)
-          # at the exact path it globs for.
-          mkdir -p "$WORK/chroot_rootfs_xiaomi-dandelion/boot/dtbs/mediatek"
-          cp out/mt6762g-xiaomi-dandelion-headless.dtb \
-            "$WORK/chroot_rootfs_xiaomi-dandelion/boot/dtbs/mediatek/mt6762g-xiaomi-dandelion.dtb"
-          ls -la "$WORK/chroot_rootfs_xiaomi-dandelion/boot/dtbs/mediatek/"
+          # NOTE: no DTB planting needed anymore -- since pkgrel=1 the
+          # kernel apk itself ships boot/dtbs/mediatek/mt6762g-xiaomi-
+          # dandelion.dtb (ROOTFS-PROBE verified). boot-deploy assembles
+          # from the apk's file set, so the apk DTB is the one it sees; a
+          # plant into the live /boot never reaches its staging area.
           yes | pmbootstrap chroot -r -- sh -c '
             ls /etc/deviceinfo && echo DEVICEINFO_OK || echo DEVICEINFO_MISSING
             cat /usr/share/kernel/*/kernel.release 2>/dev/null || echo KERNEL_RELEASE_MISSING
