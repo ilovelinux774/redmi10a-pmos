@@ -349,8 +349,8 @@ jobs:
               apk info -L linux-xiaomi-dandelion 2>/dev/null | grep -E "boot/" | head -n 15 || echo "none"
             } > /tmp/probe.txt 2>&1
           ' || true
-          if [ -s "$WORK/chroot_rootfs_aarch64/tmp/probe.txt" ]; then
-            echo "::warning::ROOTFS-PROBE:%0A$(head -c 3000 "$WORK/chroot_rootfs_aarch64/tmp/probe.txt" | sed -z 's/\n/%0A/g')"
+          if [ -s "$WORK/chroot_rootfs_xiaomi-dandelion/tmp/probe.txt" ]; then
+            echo "::warning::ROOTFS-PROBE:%0A$(head -c 3000 "$WORK/chroot_rootfs_xiaomi-dandelion/tmp/probe.txt" | sed -z 's/\n/%0A/g')"
           else
             echo "::warning::ROOTFS-PROBE: no output (probe did not run)"
           fi
@@ -358,10 +358,10 @@ jobs:
           # generate_bootimg=false (it stages /boot for other hooks too).
           # Satisfy it: plant the compiled mainline DTB (headless variant)
           # at the exact path it globs for.
-          mkdir -p "$WORK/chroot_rootfs_aarch64/boot/dtbs/mediatek"
+          mkdir -p "$WORK/chroot_rootfs_xiaomi-dandelion/boot/dtbs/mediatek"
           cp out/mt6762g-xiaomi-dandelion-headless.dtb \
-            "$WORK/chroot_rootfs_aarch64/boot/dtbs/mediatek/mt6762g-xiaomi-dandelion.dtb"
-          ls -la "$WORK/chroot_rootfs_aarch64/boot/dtbs/mediatek/"
+            "$WORK/chroot_rootfs_xiaomi-dandelion/boot/dtbs/mediatek/mt6762g-xiaomi-dandelion.dtb"
+          ls -la "$WORK/chroot_rootfs_xiaomi-dandelion/boot/dtbs/mediatek/"
           yes | pmbootstrap chroot -r -- sh -c '
             ls /etc/deviceinfo && echo DEVICEINFO_OK || echo DEVICEINFO_MISSING
             cat /usr/share/kernel/*/kernel.release 2>/dev/null || echo KERNEL_RELEASE_MISSING
@@ -374,10 +374,10 @@ jobs:
             mkinitfs
             ls -la /boot/
           ' || { echo "::error::PMOS-EXTRACT: feature-force/regeneration failed:%0A$(dump_log)"; exit 1; }
-          INITRAMFS="$(find "$WORK/chroot_rootfs_aarch64/boot" -maxdepth 1 -type f -name 'initramfs-*' ! -name '*extra*' | head -n1)"
+          INITRAMFS="$(find "$WORK/chroot_rootfs_xiaomi-dandelion/boot" -maxdepth 1 -type f -name 'initramfs-*' ! -name '*extra*' | head -n1)"
           if [ -z "$INITRAMFS" ]; then
-            echo "::error::no pmOS initramfs in chroot_rootfs_aarch64/boot"
-            ls -la "$WORK/chroot_rootfs_aarch64/boot" 2>/dev/null || true
+            echo "::error::no pmOS initramfs in chroot_rootfs_xiaomi-dandelion/boot"
+            ls -la "$WORK/chroot_rootfs_xiaomi-dandelion/boot" 2>/dev/null || true
             exit 1
           fi
           echo "::warning::PMOS-EXTRACT: initramfs = $INITRAMFS"
