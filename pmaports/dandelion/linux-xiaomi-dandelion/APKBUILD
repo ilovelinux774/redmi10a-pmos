@@ -8,7 +8,7 @@
 # Built with LLVM=1 (clang), same as kernel/build-kernel.sh in this repo.
 pkgname=linux-xiaomi-dandelion
 pkgver=7.3.8
-pkgrel=0
+pkgrel=1
 pkgdesc="Xiaomi dandelion mainline (Redmi 9A / 10A, blossom family)"
 arch="aarch64"
 _carch="arm64"
@@ -106,6 +106,15 @@ package() {
 		INSTALL_MOD_PATH="$pkgdir" \
 		INSTALL_MOD_STRIP=1 \
 		INSTALL_DTBS_PATH="$pkgdir"/boot/dtbs
+
+	# CI-probe-verified (run 53309118054): dtbs_install packaged NOTHING
+	# (apk file list = boot/vmlinuz only) despite the dtb-y Makefile
+	# registration -- boot-deploy then rightly fails on the missing DTB.
+	# Explicit copy of the built DTB (same target the debug pipeline packs):
+	# deterministic, and boot-deploy / pmOS boot.img flow can find it.
+	install -Dm644 \
+		"$builddir"/arch/$_carch/boot/dts/mediatek/mt6762g-xiaomi-dandelion.dtb \
+		"$pkgdir"/boot/dtbs/mediatek/mt6762g-xiaomi-dandelion.dtb
 	rm -f "$pkgdir"/lib/modules/*/build "$pkgdir"/lib/modules/*/source
 
 	install -D "$builddir"/include/config/kernel.release \
